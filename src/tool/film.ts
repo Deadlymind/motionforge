@@ -2,6 +2,7 @@ import { clamp } from "./media";
 
 export interface Scene {
   source?: HTMLCanvasElement;
+  file?: File;
   sample?: number;
   name: string;
   headline: string;
@@ -40,6 +41,7 @@ export interface Look {
   frame: "Browser" | "Plain" | "Shadow";
   movement: number;
   transition: "Dissolve" | "Slide" | "Cut";
+  blendTime: number;
   brand: string;
 }
 type C = CanvasRenderingContext2D;
@@ -159,10 +161,12 @@ function drawShot(c: C, w: number, h: number, s: Scene, p: number, look: Look) {
   c.textAlign = "center";
   const hasText = Boolean(s.headline.trim());
   const titleY = look.brand ? h * 0.195 : h * 0.153;
-  if (look.brand)
+  if (look.brand) {
+    c.save();
+    c.letterSpacing = small * 0.006 + "px";
     caption(
       c,
-      look.brand.toUpperCase().split("").join(" "),
+      look.brand.toUpperCase(),
       w / 2,
       hasText ? h * 0.086 : h * 0.082,
       0.018 * small,
@@ -170,6 +174,8 @@ function drawShot(c: C, w: number, h: number, s: Scene, p: number, look: Look) {
       700,
       w * 0.9,
     );
+    c.restore();
+  }
   const textSize = small * (w < h ? 0.066 : 0.074);
   if (hasText)
     caption(
@@ -237,6 +243,8 @@ function drawShot(c: C, w: number, h: number, s: Scene, p: number, look: Look) {
   c.restore();
 }
 
+const layers = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
+
 export function paint(
   c: C,
   w: number,
@@ -246,14 +254,27 @@ export function paint(
   look: Look,
 ) {
   const a = cue(scenes, t);
-  const blend = clamp(a.elapsed / 0.47);
+  const blend = clamp(a.elapsed / Math.min(look.blendTime, scenes[a.index].duration / 2));
   const cross = a.index > 0 && blend < 1 && look.transition !== "Cut";
   if (cross) drawShot(c, w, h, scenes[a.index - 1], 1, look);
   c.save();
-  if (cross) {
-    if (look.transition === "Dissolve") c.globalAlpha = blend;
-    else c.translate(w * (1 - blend) ** 3, 0);
+  try {
+    if (cross && look.transition === "Dissolve") {
+      // Blend the completed shot once, so its background cannot show through the image.
+      const layer = layers.get(c.canvas) ?? document.createElement("canvas");
+      layers.set(c.canvas, layer);
+      if (layer.width !== w || layer.height !== h) {
+        layer.width = w;
+        layer.height = h;
+      }
+      drawShot(layer.getContext("2d")!, w, h, scenes[a.index], a.progress, look);
+      c.globalAlpha = blend;
+      c.drawImage(layer, 0, 0);
+      return;
+    }
+    if (cross) c.translate(w * (1 - blend) ** 3, 0);
+    drawShot(c, w, h, scenes[a.index], a.progress, look);
+  } finally {
+    c.restore();
   }
-  drawShot(c, w, h, scenes[a.index], a.progress, look);
-  c.restore();
 }
