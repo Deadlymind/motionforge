@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://motionforge.deadlymind.com/sitemap.xml
