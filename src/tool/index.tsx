@@ -1,6 +1,6 @@
 "use client";
-import { localized } from "../app/language";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { t } from "@/i18n";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -13,7 +13,8 @@ import {
   Redo2,
   X,
 } from "lucide-react";
-import { Studio, Formats, Slider, type Draw } from "./Studio";
+import { Studio, Formats, Slider } from "./Studio";
+import { startingFilm, usePresentation, type Dashboard } from "./presentation";
 import { cue, duration, paint, themes, type Look, type Scene } from "./film";
 import { download, message } from "./media";
 import { type Film, historyWith, pack, unpack } from "./project";
@@ -21,52 +22,25 @@ import { loadImage } from "./photos";
 import { decode } from "./decode";
 import "./studio.css";
 
-const sample: Scene[] = [
-  {
-    sample: 0,
-    name: "Overview",
-    headline: "Meet your new dashboard.",
-    motion: "Push in",
-    duration: 4,
-  },
-  {
-    sample: 1,
-    name: "Audience",
-    headline: "Know your audience.",
-    motion: "Drift",
-    duration: 3,
-  },
-  {
-    sample: 2,
-    name: "Engagement",
-    headline: "Turn insight into action.",
-    motion: "Pull back",
-    duration: 4,
-  },
-];
-const initial: Look = {
-  frame: "Browser",
-  brand: "Introducing Nova",
-  theme: "Orchid",
-  movement: 85,
-  transition: "Dissolve",
-  blendTime: 0.5,
-};
-const startingFilm: Film = { scenes: sample, active: 0, look: initial, format: "16:9", audio: null };
-
-function Thumbnail({ scene, look }: { scene: Scene; look: Look }) {
+function Thumbnail({ scene, look, copy }: { scene: Scene; look: Look; copy: Dashboard }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const c = ref.current?.getContext("2d");
-    if (c) paint(c, 272, 153, 0.9, [scene], look);
-  }, [scene, look]);
+    if (c) paint(c, 272, 153, 0.9, [scene], look, copy);
+  }, [scene, look, copy]);
   return <canvas ref={ref} width={272} height={153} />;
 }
 
 export default function MotionForge() {
   const [film, setFilm] = useState(startingFilm);
   const { scenes, active, look, format, audio } = film;
-  const draw = useCallback<Draw>((c, w, h, t) => paint(c, w, h, t, scenes, look), [scenes, look]);
+  const view = usePresentation(film);
+  const { lang } = view;
+  const numbers = useMemo(() => ({
+    number: new Intl.NumberFormat(lang),
+    shot: new Intl.NumberFormat(lang, { minimumIntegerDigits: 2 }),
+    length: new Intl.NumberFormat(lang, { style: "unit", unit: "second", unitDisplay: "narrow" }),
+  }), [lang]);
   const [past, setPast] = useState<Film[]>([]);
   const [future, setFuture] = useState<Film[]>([]);
   const group = useRef({ key: "", time: 0 });
@@ -120,7 +94,8 @@ export default function MotionForge() {
   }
   function save() {
     try {
-      download(pack(film), "motionforge-film.motionforge");
+      // The file stores the visible captions. Reopened text is always user data.
+      download(pack({ ...film, scenes: view.scenes, look: view.look }), "motionforge-film.motionforge");
     } catch (e) {
       setError(message(e));
     }
@@ -130,7 +105,7 @@ export default function MotionForge() {
     setWaiting(true);
     setError("");
     try {
-      edit(await unpack(item));
+      edit({ ...await unpack(item), sampleBrand: false });
     } catch {
       setError("Cannot open this project. Choose a valid .motionforge file with supported media.");
     } finally {
@@ -170,7 +145,10 @@ export default function MotionForge() {
     try {
       if (replace) {
         const item = files[0];
-        update({ name: item.name, file: item, source: await loadImage(item), sample: undefined });
+        update({
+          name: item.name, file: item, source: await loadImage(item),
+          sample: undefined, sampleName: false,
+        });
         return;
       }
       for (const item of files) {
@@ -185,7 +163,8 @@ export default function MotionForge() {
         });
       }
       edit({
-        look: draft && look.brand === initial.brand ? { ...look, brand: "" } : look,
+        look: draft && film.sampleBrand ? { ...look, brand: "" } : look,
+        sampleBrand: !draft && film.sampleBrand,
         scenes: list,
         active: draft ? 0 : scenes.length,
       });
@@ -208,7 +187,7 @@ export default function MotionForge() {
     }
   }
   function reset() {
-    if (!draft && !window.confirm(localized("Replace the current film with the sample?")))
+    if (!draft && !window.confirm(t("Replace the current film with the sample?")))
       return;
     edit(startingFilm);
     setError("");
@@ -259,7 +238,8 @@ export default function MotionForge() {
       name="motionforge-film"
       title="Screenshot film studio"
       subtitle="Sequence your screens, direct the camera and add a soundtrack."
-      draw={draw}
+      film={film}
+      view={view}
       seek={seek}
       onPosition={(time) => {
         const index = cue(scenes, time).index;
@@ -298,7 +278,7 @@ export default function MotionForge() {
             onClick={() => file.current?.click()}
           >
             <Images size={17} />
-            {draft ? "Import screenshots" : "Add screens"}
+            <span translate="no">{t(draft ? "Import screenshots" : "Add screens")}</span>
           </button>
         </>
       }
@@ -306,20 +286,25 @@ export default function MotionForge() {
         <>
           <h2>
             Storyboard{" "}
-            <span className="cut-mono">{scenes.length} / 16 shots</span>
+            <span className="cut-mono" translate="no">
+              {t("{count} / {limit} shots", {
+                count: numbers.number.format(scenes.length), limit: numbers.number.format(16),
+              })}
+            </span>
           </h2>
           <div className="cut-films" ref={strip}>
-            {scenes.map((s, i) => (
+            {view.scenes.map((s, i) => (
               <button
                 type="button"
                 key={i}
                 aria-pressed={active === i}
+                translate="no"
                 title={s.name}
                 onClick={() => select(i)}
               >
-                <Thumbnail scene={s} look={look} />
+                <Thumbnail scene={s} look={view.look} copy={view.copy} />
                 <span>
-                  {i + 1}. {s.duration}s · <bdi translate="no">{s.name}</bdi>
+                  {numbers.number.format(i + 1)}. {numbers.length.format(s.duration)} · <bdi>{s.name}</bdi>
                 </span>
               </button>
             ))}
@@ -377,9 +362,9 @@ export default function MotionForge() {
               Duplicate
             </button>
           </div>
-          <p className="cut-small" style={{ marginTop: 12 }}>
-            {draft ? "Your first import replaces these sample screens. " : ""}
-            Paste or drop screenshots to import. Select a shot to edit it. Use the arrows to change its position.
+          <p className="cut-small" style={{ marginTop: 12 }} translate="no">
+            {draft && t("Your first import replaces these sample screens.") + " "}
+            {t("Paste or drop screenshots to import. Select a shot to edit it. Use the arrows to change its position.")}
           </p>
           <div className="cut-row" style={{ marginTop: 12 }}>
             <input hidden type="file" ref={project} accept=".motionforge" onChange={(e) => {
@@ -395,9 +380,11 @@ export default function MotionForge() {
       controls={
         <>
           <section>
-            <h2>
-              Shot {String(active + 1).padStart(2, "0")}{" "}
-              <span className="cut-mono">{duration(scenes)} s total</span>
+            <h2 translate="no">
+              {t("Shot {number}", { number: numbers.shot.format(active + 1) })}
+              <span className="cut-mono">
+                {t("{seconds} s total", { seconds: numbers.number.format(duration(scenes)) })}
+              </span>
             </h2>
             <input hidden type="file" ref={replacement} accept="image/png,image/jpeg,image/webp,image/avif,image/gif" onChange={(e) => {
               void load(Array.from(e.target.files ?? []), true);
@@ -410,8 +397,9 @@ export default function MotionForge() {
                 className="cut-input"
                 placeholder="Add a headline"
                 maxLength={65}
-                value={scene.headline}
-                onChange={(e) => update({ headline: e.target.value })}
+                dir="auto"
+                value={view.scenes[active].headline}
+                onChange={(e) => update({ headline: e.target.value, headlineKey: undefined })}
               />
             </label>
             <div className="cut-pair">
@@ -426,7 +414,7 @@ export default function MotionForge() {
                 >
                   {["Push in", "Pull back", "Pan right", "Drift", "Static"].map(
                     (m) => (
-                      <option key={m} value={m}>{m}</option>
+                      <option translate="no" key={m} value={m}>{t(m)}</option>
                     ),
                   )}
                 </select>
@@ -449,9 +437,10 @@ export default function MotionForge() {
               {(Object.keys(themes) as Look["theme"][]).map((theme) => (
                 <button
                   type="button"
-                  aria-label={theme}
+                  translate="no"
+                  aria-label={t(theme)}
                   key={theme}
-                  title={theme}
+                  title={t(theme)}
                   aria-pressed={look.theme === theme}
                   onClick={() => setLook({ ...look, theme })}
                   style={{
@@ -467,10 +456,11 @@ export default function MotionForge() {
               Brand line
               <input
                 className="cut-input"
-                value={look.brand}
+                dir="auto"
+                value={view.look.brand}
                 maxLength={40}
                 placeholder="Shown across all shots"
-                onChange={(e) => setLook({ ...look, brand: e.target.value }, "brand")}
+                onChange={(e) => edit({ look: { ...look, brand: e.target.value }, sampleBrand: false }, "brand")}
               />
             </label>
             <div className="cut-pair">
@@ -484,7 +474,7 @@ export default function MotionForge() {
                   }
                 >
                   {["Browser", "Plain", "Shadow"].map((v) => (
-                    <option key={v} value={v}>{v}</option>
+                    <option translate="no" key={v} value={v}>{t(v)}</option>
                   ))}
                 </select>
               </label>
@@ -501,7 +491,7 @@ export default function MotionForge() {
                   }
                 >
                   {["Dissolve", "Slide", "Cut"].map((v) => (
-                    <option key={v} value={v}>{v}</option>
+                    <option translate="no" key={v} value={v}>{t(v)}</option>
                   ))}
                 </select>
               </label>
@@ -536,7 +526,7 @@ export default function MotionForge() {
                 onClick={() => music.current?.click()}
               >
                 <Music size={15} />
-                {audio ? "Replace music" : "Add music"}
+                <span translate="no">{t(audio ? "Replace music" : "Add music")}</span>
               </button>
               {audio && (
                 <button
@@ -560,10 +550,10 @@ export default function MotionForge() {
                 )}
               </>
             )}
-            <p className="cut-small">
+            <p className="cut-small" translate="no">
               {audio
-                ? <><bdi translate="no">{audio.file.name}</bdi> · Loops for the length of your film.</>
-                : "Use your own audio up to 10 minutes long. Shorter tracks loop."}
+                ? <><bdi>{audio.file.name}</bdi>{" "}{t("· Loops for the length of your film.")}</>
+                : t("Use your own audio up to 10 minutes long. Shorter tracks loop.")}
             </p>
           </section>
         </>

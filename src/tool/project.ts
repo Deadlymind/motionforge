@@ -5,6 +5,7 @@ import { loadImage } from "./photos";
 
 export type Film = {
   scenes: Scene[];
+  sampleBrand?: boolean;
   active: number;
   format: Format;
   look: Look;

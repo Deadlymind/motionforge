@@ -1,4 +1,6 @@
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { t } from "@/i18n";
+import { useLocale } from "@/use-locale";
 import {
   Camera,
   Clapperboard,
@@ -7,16 +9,11 @@ import {
   Square,
   Download,
 } from "lucide-react";
-import { clamp, download, timecode, message } from "./media";
+import { clamp, download, timecodeFormatter, message, MediaError } from "./media";
+import { paint } from "./film";
+import type { Film } from "./project";
+import type { Presentation } from "./presentation";
 
-export type Ctx = CanvasRenderingContext2D;
-export type Draw = (
-  c: Ctx,
-  w: number,
-  h: number,
-  time: number,
-  running: boolean,
-) => void;
 export type Format = "16:9" | "1:1" | "9:16" | "4:5";
 export function Formats({
   value,
@@ -57,18 +54,22 @@ export function Slider({
   unit?: string;
   onChange: (value: number) => void;
 }) {
+  const lang = useLocale();
+  const formatter = useMemo(() => new Intl.NumberFormat(lang, unit === "s"
+    ? { style: "unit", unit: "second", unitDisplay: "narrow" }
+    : unit === "%" ? { style: "percent" } : {}), [lang, unit]);
+  const display = formatter.format(unit === "%" ? value / 100 : value);
   return (
     <label className="cut-slider">
-      <span>
-        {label}{" "}
-        <output>
-          {value}
-          {unit}
-        </output>
+      <span translate="no">
+        {t(label)}{" "}
+        <output>{display}</output>
       </span>
       <input
         type="range"
-        aria-label={label}
+        translate="no"
+        aria-label={t(label)}
+        aria-valuetext={display}
         value={value}
         min={min}
         max={max}
@@ -88,7 +89,8 @@ type Props = {
   controls: ReactNode;
   timeline?: ReactNode;
   badge: string;
-  draw: Draw;
+  film: Film;
+  view: Presentation;
   duration: number;
   format: Format;
   audio?: AudioBuffer | null;
@@ -133,7 +135,8 @@ export function Studio({
   controls,
   timeline,
   badge,
-  draw,
+  film,
+  view,
   duration,
   format,
   audio,
@@ -160,8 +163,13 @@ export function Studio({
   const w = x > y ? (size * 16) / 9 : size;
   const h = x > y ? size : Math.round((size * y) / x / 2) * 2;
   const displayTime = clamp(time, 0, duration);
+  const preview = useRef(view);
+  const timecode = useMemo(() => timecodeFormatter(view.lang), [view.lang]);
+  const progress = useMemo(() => new Intl.NumberFormat(view.lang, { style: "percent" }), [view.lang]);
+  const playbackAction = t(exporting ? "Cancel export" : mode === "ready" ? "Play" : "Pause");
 
   useEffect(() => {
+    preview.current = view;
     if (mode !== "ready") return;
     const c = ref.current?.getContext("2d");
     if (!c) {
@@ -170,13 +178,13 @@ export function Studio({
     }
     c.save();
     try {
-      draw(c, w, h, displayTime, false);
+      paint(c, w, h, displayTime, view.scenes, view.look, view.copy);
     } catch (e) {
-      setFault(message(e));
+      setFault(message(e, "Preview unavailable. Try 720p or reload the editor."));
     } finally {
       c.restore();
     }
-  }, [draw, w, h, displayTime, mode]);
+  }, [view, w, h, displayTime, mode]);
   useEffect(() => {
     const cancel = () => {
       if (document.hidden && stop.current) {
@@ -189,7 +197,7 @@ export function Studio({
       document.removeEventListener("visibilitychange", cancel);
       stop.current?.(true);
     };
-  }, [duration, seek, audio, audioStart, volume, format, draw, waiting]);
+  }, [duration, seek, audio, audioStart, volume, format, film.scenes, film.look, waiting]);
   useEffect(() => {
     if (!seek) return;
     const frame = requestAnimationFrame(() => setTime(seek.time));
@@ -230,12 +238,14 @@ export function Studio({
     try {
       const canvas = ref.current!;
       const c = canvas.getContext("2d");
-      if (!c) throw Error("Preview unavailable. Try 720p or reload the editor.");
+      if (!c) throw new MediaError("Preview unavailable. Try 720p or reload the editor.");
       function render(time: number) {
         if (!c) return;
         c.save();
         try {
-          draw(c, w, h, time, true);
+          // Keep the export in its starting language, even if the UI switches.
+          const frameView = record ? view : preview.current;
+          paint(c, w, h, time, frameView.scenes, frameView.look, frameView.copy);
         } finally {
           c.restore();
         }
@@ -246,7 +256,7 @@ export function Studio({
       if (record) {
         const mime = recordingFormat(Boolean(audio));
         if (!mime || !canvas.captureStream)
-          throw Error(
+          throw new MediaError(
             "Video export needs canvas recording. Try a current Chrome, Edge, Firefox or Safari browser.",
           );
         stream = canvas.captureStream(30);
@@ -321,7 +331,7 @@ export function Studio({
           render(t);
         } catch (e) {
           done(true);
-          setFault(message(e));
+          setFault(message(e, "Preview unavailable. Try 720p or reload the editor."));
           return;
         }
         setTime(t);
@@ -335,7 +345,9 @@ export function Studio({
       frame = requestAnimationFrame(tick);
     } catch (e) {
       done(true);
-      setFault(message(e));
+      setFault(message(e, record
+        ? "Recording failed. Try 720p or another browser."
+        : "Preview unavailable. Try 720p or reload the editor."));
     }
   }
 
@@ -345,14 +357,14 @@ export function Studio({
     try {
       ref.current?.toBlob((blob) => {
         try {
-          if (!blob) throw Error("Could not capture the image.");
+          if (!blob) throw new MediaError("Could not capture the image.");
           download(blob, name + ".png");
         } catch (e) {
-          setFault(message(e));
+          setFault(message(e, "Could not capture the image."));
         }
       }, "image/png");
     } catch (e) {
-      setFault(message(e));
+      setFault(message(e, "Could not capture the image."));
     }
   }
 
@@ -369,7 +381,7 @@ export function Studio({
       </div>
       {(fault || error) && (
         <div className="cut-error" role="alert">
-          {fault || error}
+          <span translate="no">{t(fault || error || "")}</span>
           <button type="button" onClick={() => { setFault(""); dismiss(); }}>
             Dismiss
           </button>
@@ -379,9 +391,9 @@ export function Studio({
         <section className="cut-main">
           <div className="cut-player" data-mode={mode}>
             <div className="cut-bar">
-              <span className="cut-badge">
+              <span className="cut-badge" translate="no">
                 <i />
-                {exporting ? "Recording" : badge}
+                {t(exporting ? "Recording" : badge)}
               </span>
               <div className="cut-row">
                 <span className="cut-dims">
@@ -419,7 +431,8 @@ export function Studio({
                   ref={ref}
                   width={w}
                   height={h}
-                  aria-label={name + " video preview"}
+                  translate="no"
+                  aria-label={t("motionforge-film video preview")}
                   style={{
                     touchAction: drag ? "none" : "auto",
                     cursor: drag ? "move" : "default",
@@ -452,20 +465,9 @@ export function Studio({
                 type="button"
                 className="cut-icon cut-play"
                 disabled={waiting}
-                title={
-                  exporting
-                    ? "Cancel export"
-                    : mode === "ready"
-                      ? "Play"
-                      : "Pause"
-                }
-                aria-label={
-                  exporting
-                    ? "Cancel export"
-                    : mode === "ready"
-                      ? "Play"
-                      : "Pause"
-                }
+                translate="no"
+                title={playbackAction}
+                aria-label={playbackAction}
                 onClick={() => void run(false)}
               >
                 {exporting ? (
@@ -476,10 +478,11 @@ export function Studio({
                   <Pause size={16} fill="currentColor" />
                 )}
               </button>
-              <span>{timecode(displayTime)}</span>
+              <span translate="no">{timecode(displayTime)}</span>
               <input
                 type="range"
                 aria-label="Seek preview"
+                aria-valuetext={timecode(displayTime)}
                 min={0}
                 max={duration}
                 step={0.01}
@@ -491,34 +494,36 @@ export function Studio({
                   onPosition(+e.target.value);
                 }}
               />
-              <span>{timecode(duration)}</span>
+              <span translate="no">{timecode(duration)}</span>
               <button
                 type="button"
                 className="cut-action cut-save"
+                translate="no"
+                dir="auto"
                 disabled={waiting || mode === "playing"}
                 onClick={() => void run(true)}
               >
                 {exporting ? (
                   <>
                     <Square size={15} />
-                    Cancel {Math.floor((100 * displayTime) / duration)}%
+                    {t("Cancel")} {progress.format(Math.floor((100 * displayTime) / duration) / 100)}
                   </>
                 ) : (
                   <>
                     <Download size={16} />
-                    Export video
+                    {t("Export video")}
                   </>
                 )}
               </button>
             </div>
           </div>
-          <p className="cut-hint" role="status">
+          <p className="cut-hint" role="status" translate="no">
             <Clapperboard size={14} />{" "}
-            {waiting
+            {t(waiting
               ? "Reading your file…"
               : exporting
                 ? "Keep this tab visible until your video downloads."
-                : "Video records in real time as WebM or MP4, depending on your browser. The camera button saves a PNG."}
+                : "Video records in real time as WebM or MP4, depending on your browser. The camera button saves a PNG.")}
           </p>
           {timeline && (
             <fieldset className="cut-timeline" disabled={exporting || waiting}>

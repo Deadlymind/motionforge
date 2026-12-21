@@ -1,9 +1,13 @@
-import { clamp } from "./media";
+import { clamp, MediaError } from "./media";
+import type { Dashboard } from "./presentation";
 
 export interface Scene {
   source?: HTMLCanvasElement;
   file?: File;
   sample?: number;
+  // An untouched headline can outlive its sample screenshot.
+  headlineKey?: string;
+  sampleName?: boolean;
   name: string;
   headline: string;
   motion: "Push in" | "Pull back" | "Pan right" | "Drift" | "Static";
@@ -22,7 +26,7 @@ export function cue(points: Pick<Scene, "duration">[], t: number) {
       };
     start += len;
   }
-  throw Error("Add at least one scene.");
+  throw new MediaError("Add at least one scene.");
 }
 
 export const duration = (scenes: Pick<Scene, "duration">[]) =>
@@ -70,43 +74,44 @@ function caption(
   max = 1500,
 ) {
   c.fillStyle = col;
-  c.font = weight + " " + size + "px Arial,sans-serif";
+  c.font = weight + " " + size + 'px "Loadout Script",Arial,sans-serif';
   c.fillText(text, x, y, max);
 }
 
-function dashboard(c: C, idx: number) {
+function dashboard(c: C, idx: number, copy: Dashboard) {
   const mint = ["#b2f5c1", "#92baff", "#fcc89e"][idx];
-  const titles = ["Overview", "Audience", "Engagement"];
+  const { titles, rtl } = copy;
+  c.direction = rtl ? "rtl" : "ltr";
   box(c, 0, 0, 1080, 570, 0, "#101117");
   c.textAlign = "left";
   box(c, 31, 23, 24, 24, 7, mint);
   box(c, 39, 31, 8, 8, 3, "#101117");
   caption(c, "Nova", 65, 44, 24, "white", 700);
   titles.forEach((t, i) => {
-    if (i === idx) box(c, 267 + i * 154, 15, 143, 40, 13, "#30313a");
+    const slot = rtl ? 2 - i : i;
+    if (i === idx) box(c, 267 + slot * 154, 15, 143, 40, 13, "#30313a");
     c.textAlign = "center";
-    caption(c, t, 338 + i * 154, 41, 17, i === idx ? "white" : "#8a8a9e");
+    caption(c, t, 338 + slot * 154, 41, 17, i === idx ? "white" : "#8a8a9e", 500, 131);
   });
   box(c, 1004, 13, 42, 42, 21, mint);
   c.textAlign = "center";
   caption(c, "AR", 1025, 40, 16, "#080a13", 700);
-  c.textAlign = "left";
+  c.textAlign = "start";
   box(c, 31, 70, 1015, 1, 0, "#343444");
-  caption(c, titles[idx], 34, 135, 39, "white", 600);
-  box(c, 864, 100, 181, 45, 10, "#24252f");
-  caption(c, "Last 30 days    ⌄", 884, 129, 18, "#efefef");
+  caption(c, titles[idx], rtl ? 1045 : 34, 135, 39, "white", 600, 750);
+  const dateX = rtl ? 31 : 864;
+  box(c, dateX, 100, 181, 45, 10, "#24252f");
+  c.textAlign = "center";
+  caption(c, copy.range, dateX + (rtl ? 102 : 79), 129, 18, "#efefef", 500, 133);
+  caption(c, "⌄", dateX + (rtl ? 19 : 162), 127, 18, "#efefef");
+  c.textAlign = "start";
   box(c, 31, 178, 640, 357, 19, "#1d1e26");
-  caption(
-    c,
-    ["Page views", "New visitors", "Sessions"][idx],
-    61,
-    225,
-    20,
-    "#a6abcd",
-  );
-  caption(c, ["384,027", "28,934", "105,182"][idx], 60, 282, 48, "white", 600);
-  box(c, 514, 218, 124, 36, 16, mint + "25");
-  caption(c, "↗ " + (26 + 12 * idx) + ".5%", 533, 243, 19, mint, 600);
+  caption(c, copy.metrics[idx], rtl ? 641 : 61, 225, 20, "#a6abcd", 500, 420);
+  caption(c, copy.values[idx], rtl ? 641 : 60, 282, 48, "white", 600, 420);
+  const gainX = rtl ? 61 : 514;
+  box(c, gainX, 218, 124, 36, 16, mint + "25");
+  c.textAlign = "center";
+  caption(c, "↗ " + copy.gains[idx], gainX + 62, 243, 19, mint, 600, 110);
   const bars = [
     37, 46, 32, 29, 46, 53, 58, 37, 51, 65, 67, 45, 40, 55, 49, 59, 54, 58, 77,
     84, 68, 62, 71, 83, 76, 65, 89, 85, 77, 94,
@@ -115,17 +120,12 @@ function dashboard(c: C, idx: number) {
     const h = (b + Math.sin(i * 0.65 + idx * 2) * 11) * 1.7;
     box(c, 61 + i * 19.5, 478 - h, 14, h, 5, i > 23 ? mint : mint + "99");
   });
+  c.textAlign = "left";
   for (let n = 0; n < 5; n++)
-    caption(c, "Jul " + (n * 7 + 1), 61 + 129 * n, 512, 16, "#9899aa");
+    caption(c, copy.dates[n], 61 + 129 * n, 512, 16, "#9899aa", 500, 86);
   box(c, 696, 178, 349, 357, 19, "#1d1e26");
-  caption(
-    c,
-    ["Traffic sources", "Locations", "Devices"][idx],
-    726,
-    225,
-    20,
-    "#a6abcd",
-  );
+  c.textAlign = "start";
+  caption(c, copy.breakdowns[idx], rtl ? 1015 : 726, 225, 20, "#a6abcd", 500, 289);
   c.lineWidth = 31;
   let a = -1.57;
   const colors = [mint, "#a18af6", "#ffb78a"];
@@ -139,10 +139,15 @@ function dashboard(c: C, idx: number) {
     box(c, 909, 476 + i * 17, 103 - i * 17, 6, 2, "#414353");
   });
   c.textAlign = "center";
-  caption(c, "+54%", 872, 368, 31, mint, 700);
+  caption(c, copy.share, 872, 368, 31, mint, 700, 115);
 }
 
-function drawShot(c: C, w: number, h: number, s: Scene, p: number, look: Look) {
+function textDirection(value: string) {
+  const first = value.match(/\p{Letter}/u)?.[0] ?? "";
+  return /[\p{Script=Arabic}\p{Script=Hebrew}]/u.test(first) ? "rtl" : "ltr";
+}
+
+function drawShot(c: C, w: number, h: number, s: Scene, p: number, look: Look, copy: Dashboard) {
   const [base, light, glow, flare] = themes[look.theme];
   const small = Math.min(w, h);
   c.fillStyle = base;
@@ -163,7 +168,9 @@ function drawShot(c: C, w: number, h: number, s: Scene, p: number, look: Look) {
   const titleY = look.brand ? h * 0.195 : h * 0.153;
   if (look.brand) {
     c.save();
-    c.letterSpacing = small * 0.006 + "px";
+    c.direction = textDirection(look.brand);
+    if (!/[\p{Script=Arabic}\p{Script=Bengali}\p{Script=Devanagari}]/u.test(look.brand))
+      c.letterSpacing = small * 0.006 + "px";
     caption(
       c,
       look.brand.toUpperCase(),
@@ -177,7 +184,8 @@ function drawShot(c: C, w: number, h: number, s: Scene, p: number, look: Look) {
     c.restore();
   }
   const textSize = small * (w < h ? 0.066 : 0.074);
-  if (hasText)
+  if (hasText) {
+    c.direction = textDirection(s.headline);
     caption(
       c,
       s.headline,
@@ -188,6 +196,7 @@ function drawShot(c: C, w: number, h: number, s: Scene, p: number, look: Look) {
       700,
       w * 0.9,
     );
+  }
 
   const source = s.source;
   const sw = source?.width || 1080;
@@ -238,7 +247,7 @@ function drawShot(c: C, w: number, h: number, s: Scene, p: number, look: Look) {
   if (source) c.drawImage(source, 0, 0, bw, ih);
   else {
     c.scale(k, k);
-    dashboard(c, s.sample || 0);
+    dashboard(c, s.sample || 0, copy);
   }
   c.restore();
 }
@@ -252,11 +261,12 @@ export function paint(
   t: number,
   scenes: Scene[],
   look: Look,
+  copy: Dashboard,
 ) {
   const a = cue(scenes, t);
   const blend = clamp(a.elapsed / Math.min(look.blendTime, scenes[a.index].duration / 2));
   const cross = a.index > 0 && blend < 1 && look.transition !== "Cut";
-  if (cross) drawShot(c, w, h, scenes[a.index - 1], 1, look);
+  if (cross) drawShot(c, w, h, scenes[a.index - 1], 1, look, copy);
   c.save();
   try {
     if (cross && look.transition === "Dissolve") {
@@ -267,13 +277,13 @@ export function paint(
         layer.width = w;
         layer.height = h;
       }
-      drawShot(layer.getContext("2d")!, w, h, scenes[a.index], a.progress, look);
+      drawShot(layer.getContext("2d")!, w, h, scenes[a.index], a.progress, look, copy);
       c.globalAlpha = blend;
       c.drawImage(layer, 0, 0);
       return;
     }
     if (cross) c.translate(w * (1 - blend) ** 3, 0);
-    drawShot(c, w, h, scenes[a.index], a.progress, look);
+    drawShot(c, w, h, scenes[a.index], a.progress, look, copy);
   } finally {
     c.restore();
   }
