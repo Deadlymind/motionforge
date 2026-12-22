@@ -43,6 +43,12 @@ export function useDesk({ filing, files, soundtrack, player, shown, index, suppl
   const back = () => ({ label: t("Undo"), onClick: undo });
   const edit = useCallback((change: (film: Film) => Film, label?: string) => set((now) => change(now), label), [set]);
 
+  /** Says so when not one more shot fits. */
+  const full = (): boolean => {
+    if (film.shots.length < mostShots) return false;
+    toast.error(t("A film holds up to {count} shots.", { count: mostShots }), { id: "split" });
+    return true;
+  };
   const setShots = (shots: Film["shots"], to: number, message: string) => {
     const next = { ...film, shots };
     attempt(next, "done");
@@ -93,10 +99,7 @@ export function useDesk({ filing, files, soundtrack, player, shown, index, suppl
       setAiming(shot.id);
     },
     split: () => {
-      if (film.shots.length >= mostShots) {
-        toast.error(t("A film holds up to {count} shots.", { count: mostShots }), { id: "split" });
-        return;
-      }
+      if (full()) return;
       const halves = splitAt(film.shots, player.time);
       if (!halves) {
         toast.error(t("There is nothing to split here."), { id: "split", description: t("Move the playhead further away from the edge of the shot.") });
@@ -116,7 +119,9 @@ export function useDesk({ filing, files, soundtrack, player, shown, index, suppl
       attempt({ ...film, shots: setLength(film.shots, index, end - start) }, "done");
       announce(t("Shot {number} ends here.", { number: index + 1 }));
     },
-    duplicate: () => setShots(duplicate(film.shots, index), index + 1, t("Shot {number} was duplicated.", { number: index + 1 })),
+    duplicate: () => {
+      if (!full()) setShots(duplicate(film.shots, index), index + 1, t("Shot {number} was duplicated.", { number: index + 1 }));
+    },
     remove: () => {
       if (film.shots.length > 1) setShots(remove(film.shots, index), Math.min(index, film.shots.length - 2), t("Shot {number} was deleted.", { number: index + 1 }));
     },
@@ -132,6 +137,7 @@ export function useDesk({ filing, files, soundtrack, player, shown, index, suppl
     openProject: files.openProject,
     saveProject: files.saveProject,
     addCard: () => {
+      if (full()) return;
       const { film: next } = insertShots(film, index, [titleCard("")]);
       attempt(next, "done");
       visit(player, next, index + 1);

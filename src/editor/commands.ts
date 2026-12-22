@@ -2,7 +2,7 @@
 // shortcuts are made from this list.
 import { t } from "@/i18n";
 import type { Command } from "@/kit";
-import { lengthOf, mostShots } from "@/film/schedule";
+import { lengthOf } from "@/film/schedule";
 import type { Player } from "@/player/player";
 import type { Desk } from "./desk";
 
@@ -24,7 +24,6 @@ export function commandsOf(desk: Desk, player: Player, { playing, history, write
     player.seek(player.time + by);
   };
   const last = film.shots.length - 1;
-  const room = film.shots.length < mostShots;
   const of = (group: string, list: Command[]): Command[] => list.map((command) => ({ ...command, group }));
   return [
     ...of(t("Play"), [
@@ -45,14 +44,14 @@ export function commandsOf(desk: Desk, player: Player, { playing, history, write
       { id: "redo", title: t("Redo"), keys: ["mod+shift+z", "mod+y"], run: history.redo, when: history.canRedo, whileWriting: false },
       { id: "split", title: t("Split"), keys: "mod+b", run: desk.split },
       { id: "end-here", title: t("End the shot here"), keys: "c", run: desk.endHere },
-      { id: "duplicate", title: t("Duplicate"), keys: "mod+d", run: desk.duplicate, when: room },
+      { id: "duplicate", title: t("Duplicate"), keys: "mod+d", run: desk.duplicate },
       { id: "delete", title: t("Delete"), keys: ["delete", "backspace"], run: desk.remove, when: last > 0 },
       { id: "left", title: t("Move the shot left"), keys: "alt+arrowleft", run: () => desk.move(-1), when: index > 0 },
       { id: "right", title: t("Move the shot right"), keys: "alt+arrowright", run: () => desk.move(1), when: index < last },
       { id: "write", title: t("Write the headline"), keys: "enter", run: write },
       { id: "aim", title: t("Aim the camera"), run: desk.aim, when: !!shot.picture },
       { id: "fit", title: t("Fit cuts to the beat"), run: desk.fit, when: desk.beats.length > 1 },
-      { id: "card", title: t("Add a title card"), run: desk.addCard, when: room },
+      { id: "card", title: t("Add a title card"), run: desk.addCard },
     ]),
     ...of(t("File"), [
       { id: "export", title: t("Export video"), keys: "mod+s", run: openExport },

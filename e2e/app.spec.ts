@@ -547,6 +547,7 @@ test.describe("the editor", () => {
     await page.locator("body").press("ControlOrMeta+b");
     await expect(page.locator(".k-toasts").getByText("A film holds up to 40 shots.").last()).toBeVisible();
     await expect(page.getByText("There is nothing to split here.")).toHaveCount(0);
+    await page.locator("body").press("ControlOrMeta+d");
     await expect(clips(page)).toHaveCount(40);
     await page.locator("body").press("ControlOrMeta+z");
     await expect(clips(page)).toHaveCount(9);

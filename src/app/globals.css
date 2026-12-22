@@ -31,6 +31,9 @@
   /* The large headings are set as tightly as their English letters allow. Other words may have tails and accents above each other. */
   --loose: 0;
 
+  /* Header, headings and footer begin on one line. */
+  --margin: 24px;
+
   --k-paper: var(--panel);
   --k-ink: var(--ink);
   --k-muted: var(--muted);
@@ -40,6 +43,16 @@
   --k-radius: 4px;
   --k-font: var(--text);
   --k-display: var(--display);
+}
+@media (max-width: 900px) {
+  :root {
+    --margin: 20px;
+  }
+}
+@media (max-width: 600px) {
+  :root {
+    --margin: 16px;
+  }
 }
 .dark {
   color-scheme: dark;

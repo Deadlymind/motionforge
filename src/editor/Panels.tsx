@@ -88,6 +88,19 @@ export function CameraPanel({ desk }: Props) {
   };
   return (
     <>
+      {scrolls ? (
+        <div className="group">
+          <Check label={t("Scroll through the picture")} checked={!!page} onChange={(on) => edit((now) => changeShot(now, index, { page: on ? wholePage : undefined }))} />
+          {page ? (
+            <>
+              <Slider label={t("Scroll from")} value={Math.round(page.from * 100)} min={0} max={100} step={1} unit="%" onChange={(value) => scroll("from", value)} />
+              <Slider label={t("Scroll to")} value={Math.round(page.to * 100)} min={0} max={100} step={1} unit="%" onChange={(value) => scroll("to", value)} />
+            </>
+          ) : (
+            <p className="hint">{t("The whole picture is shown at once. Scrolling makes it larger.")}</p>
+          )}
+        </div>
+      ) : null}
       <Choice
         legend={t("Camera")}
         className="cameras"
@@ -109,19 +122,6 @@ export function CameraPanel({ desk }: Props) {
         }))}
         hint={aimed ? undefined : t("The light frame is where the camera starts, the orange one where it stops.")}
       />
-      {scrolls ? (
-        <div className="group">
-          <Check label={t("Scroll through the picture")} checked={!!page} onChange={(on) => edit((now) => changeShot(now, index, { page: on ? wholePage : undefined }))} />
-          {page ? (
-            <>
-              <Slider label={t("Scroll from")} value={Math.round(page.from * 100)} min={0} max={100} step={1} unit="%" onChange={(value) => scroll("from", value)} />
-              <Slider label={t("Scroll to")} value={Math.round(page.to * 100)} min={0} max={100} step={1} unit="%" onChange={(value) => scroll("to", value)} />
-            </>
-          ) : (
-            <p className="hint">{t("The whole picture is shown at once. Scrolling makes it larger.")}</p>
-          )}
-        </div>
-      ) : null}
       {aimed ? (
         <>
           <div className="row">

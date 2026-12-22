@@ -37,7 +37,7 @@ html:not([lang="en"]) .first {
 }
 .bay-title {
   grid-area: title;
-  padding: 26px 24px 0 28px;
+  padding: 26px var(--margin) 0;
   background: var(--panel);
 }
 .bay h1 {
@@ -54,7 +54,7 @@ html:not([lang="en"]) .first {
   justify-content: space-between;
   gap: 18px;
   margin-top: -2px;
-  padding: 14px 28px 26px;
+  padding: 14px var(--margin) 26px;
   background: var(--panel);
 }
 /* All six statements stand in the same place. The one for the part under the playhead can be seen. */
@@ -179,7 +179,7 @@ html:not([lang="en"]) .first {
   grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr);
   align-items: end;
   gap: 20px 56px;
-  padding: 72px 28px 34px;
+  padding: 72px var(--margin) 34px;
 }
 .shapes-row {
   display: flex;
@@ -253,7 +253,7 @@ html:not([lang="en"]) .first {
   flex-direction: column;
   align-items: flex-start;
   gap: 20px;
-  padding: 56px 40px 40px 28px;
+  padding: 56px 40px 40px var(--margin);
 }
 .beat-switch,
 .beat-actions {
@@ -315,7 +315,7 @@ html:not([lang="en"]) .first {
   flex-direction: column;
   justify-content: center;
   gap: 20px;
-  padding: 40px 28px;
+  padding: 40px var(--margin);
   background: var(--panel);
 }
 .moves > ul {
@@ -375,7 +375,7 @@ html:not([lang="en"]) .first {
   flex-direction: column;
   align-items: flex-start;
   gap: 22px;
-  padding: 64px 28px 56px;
+  padding: 64px var(--margin) 56px;
   background: var(--panel);
 }
 .delivery-head .key {
@@ -392,7 +392,7 @@ html:not([lang="en"]) .first {
   grid-template-columns: 8.5rem minmax(0, 1fr);
   align-items: center;
   gap: 4px 16px;
-  padding: 18px 28px 18px 24px;
+  padding: 18px var(--margin);
   background: var(--panel);
 }
 .delivery dt {
@@ -427,11 +427,11 @@ html:not([lang="en"]) .first {
     flex: 1 0 auto;
   }
   .bay-title {
-    padding: 20px 20px 0 24px;
+    padding: 20px var(--margin) 0;
   }
   .bay-words {
     gap: 14px;
-    padding: 8px 20px 20px 24px;
+    padding: 8px var(--margin) 20px;
   }
   .bay-parts {
     font-size: 17px;
@@ -453,7 +453,7 @@ html:not([lang="en"]) .first {
     height: auto;
   }
   .bay-title {
-    padding: 20px 20px 18px;
+    padding: 20px var(--margin) 18px;
   }
   .bay h1 {
     padding-bottom: 0;
@@ -469,7 +469,7 @@ html:not([lang="en"]) .first {
     align-items: center;
     gap: 24px;
     margin-top: 0;
-    padding: 12px 20px;
+    padding: 12px var(--margin);
     border-top: 2px solid var(--ground);
   }
   .bay-parts {
@@ -484,10 +484,10 @@ html:not([lang="en"]) .first {
     grid-template-columns: minmax(0, 1fr);
   }
   .shapes-head {
-    padding: 48px 20px 24px;
+    padding: 48px var(--margin) 24px;
   }
   .beat-words {
-    padding: 44px 20px 28px;
+    padding: 44px var(--margin) 28px;
   }
   .beat-facts {
     margin-top: 0;
@@ -497,10 +497,7 @@ html:not([lang="en"]) .first {
   }
   .moves-head,
   .delivery-head {
-    padding: 44px 20px 30px;
-  }
-  .delivery dl > div {
-    padding-inline: 20px;
+    padding: 44px var(--margin) 30px;
   }
 }
 @media (max-width: 600px) {
@@ -509,7 +506,7 @@ html:not([lang="en"]) .first {
     font-size: calc(var(--narrow) * min(13.1vw, 76px));
   }
   .bay-title {
-    padding: 15px 16px 14px;
+    padding: 15px var(--margin) 14px;
   }
   /* The tracks reach down to the button at the lower edge of the screen: what is left after the header, the film, the
      headline and two rows to play with. */
@@ -572,14 +569,14 @@ html:not([lang="en"]) .first {
     bottom: 0;
     order: 5;
     margin-top: -2px;
-    padding: 10px 16px 12px;
+    padding: 10px var(--margin) 12px;
     background: var(--panel);
   }
   .bay-parts {
     order: 6;
     max-width: none;
     margin-top: -2px;
-    padding: 6px 16px 22px;
+    padding: 6px var(--margin) 22px;
     background: var(--panel);
   }
   .bay-actions .main {
@@ -610,10 +607,7 @@ html:not([lang="en"]) .first {
   }
   .delivery dl > div {
     grid-template-columns: minmax(0, 1fr);
-    padding: 16px 16px 18px;
-  }
-  :is(.shapes-head, .beat-words, .moves-head, .delivery-head) {
-    padding-inline: 16px;
+    padding: 16px var(--margin) 18px;
   }
 }
 @media (max-width: 380px) {

@@ -9,7 +9,7 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 30px;
-  padding: 56px 28px 48px;
+  padding: 56px var(--margin) 48px;
   background: var(--panel);
 }
 .sheet h1 {
@@ -84,7 +84,7 @@
 .limits {
   display: grid;
   gap: 28px;
-  padding: 56px 28px;
+  padding: 56px var(--margin);
   background: var(--panel);
 }
 .keys-lists {
@@ -151,7 +151,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 20px;
-  padding: 18px 24px;
+  padding: 18px var(--margin);
   font-family: var(--display);
   font-size: 30px;
   font-weight: 700;
@@ -190,7 +190,7 @@
 }
 .answers p {
   max-width: 66ch;
-  padding: 0 24px 26px;
+  padding: 0 var(--margin) 26px;
   font-size: 18px;
 }
 
@@ -203,7 +203,7 @@
   display: grid;
   align-content: start;
   gap: 12px;
-  padding: 32px 28px 36px;
+  padding: 32px var(--margin) 36px;
   background: var(--panel);
 }
 .policy p {
@@ -270,27 +270,24 @@
     grid-template-columns: minmax(0, 1fr);
   }
   .sheet > header {
-    padding: 32px 20px 28px;
+    padding: 32px var(--margin) 28px;
   }
   .guide > header h1 {
     grid-row: auto;
   }
   .cue-words {
-    padding: 26px 20px 30px;
+    padding: 26px var(--margin) 30px;
   }
   .keys,
   .limits {
-    padding: 40px 20px;
+    padding: 40px var(--margin);
   }
   .answers summary {
-    padding: 16px 20px;
+    padding: 16px var(--margin);
     font-size: 26px;
   }
-  .answers p {
-    padding-inline: 20px;
-  }
   .policy section {
-    padding: 28px 20px 32px;
+    padding: 28px var(--margin) 32px;
   }
 }
 @media (max-width: 680px) {
