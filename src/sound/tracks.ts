@@ -86,8 +86,10 @@ export function openTrack(file: Blob): Promise<Track> {
   const track = (async (): Promise<Track> => {
     if (file.size > largestSound) throw new MediaError("Choose a file smaller than 65 MB.");
     const wrongLength = () => new MediaError("Choose audio between 0.1 and 600 seconds long.");
-    // Some files are only about right about themselves. The exact length is known once they are decoded.
-    if ((await lengthOf(file)) > longestSound * 1.5) throw wrongLength();
+    // An MP3 without an index is judged by its beginning. A quiet one makes a song seem very long, at hardly any bits
+    // a second. Such a file is decoded before anyone says that it is too long.
+    const claimed = await lengthOf(file);
+    if (claimed > longestSound * 1.5 && (file.size * 8) / claimed > 90_000) throw wrongLength();
     let buffer: AudioBuffer;
     try {
       buffer = await new OfflineAudioContext(2, 1, rate).decodeAudioData(await file.arrayBuffer());

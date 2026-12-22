@@ -31,7 +31,7 @@ Screenshots, music and videos never leave the device. There is no server behind 
 Next.js with a static export, React and strict TypeScript. There is no video, audio or animation library. The interesting parts:
 
 - **A frame is a function of the film and a moment** (`src/film/paint.ts`). The screen, the strips on the timeline, the small pictures in the panels, the home page and the exported video all call the same one, so a preview cannot differ from its file.
-- **One layout for all sizes** (`src/film/layout.ts`). Words and pictures are placed in units that do not depend on the pixels, and lines are broken by scoring every way to do it. A camera that comes close keeps clear of the headline.
+- **One layout for all sizes** (`src/film/layout.ts`). Words and pictures are placed in units that do not depend on the pixels. A headline is tried in one size after the other, and the largest that fits its place wins, unless a slightly smaller one saves a line. A camera that comes close keeps clear of the headline.
 - **The video is not a screen recording** (`src/output`). WebCodecs encodes frame after frame as fast as the device can, also in a tab in the background, and two small writers put them into MP4 and WebM files. A browser without WebCodecs plays the film once and records it.
 - **The beat** (`src/sound/beat.ts`). A spectrum every few milliseconds, the moments at which many frequencies get louder at once, the distance at which these repeat, and dynamic programming that finds the steadiest chain through them. It runs in a worker.
 - **The built-in track is a score, not a file** (`src/sound/song.ts`). Drums, bass and chords are computed note by note in a worker when they are first needed.

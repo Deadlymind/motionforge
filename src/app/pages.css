@@ -88,8 +88,13 @@
 }
 .keys-lists {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  /* Never more than three beside each other: the second row belongs together. */
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(340px, 28%)), 1fr));
   gap: 32px 56px;
+}
+.keys-lists > p {
+  max-width: 40ch;
+  font-size: 18px;
 }
 .keys h3 {
   padding-bottom: 10px;

@@ -841,7 +841,7 @@ test.describe("the editor", () => {
     await dialog.getByRole("button", { name: "Export video" }).click();
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
-    await expect(page.getByText("The video could not be made. Try a smaller size or the other format.")).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole("region", { name: "Messages" }).getByText("The video could not be made. Try a smaller size or the other format.")).toBeVisible({ timeout: 30_000 });
     await expect(page.getByRole("button", { name: "Export video" })).toBeEnabled();
     await settle(page, 300);
     await shoot(page, "editor-export-failed");

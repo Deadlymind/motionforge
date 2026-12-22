@@ -81,6 +81,7 @@ export function commandsOf(desk: Desk, player: Player, { playing, history, write
       { id: "edge-shorter", title: t("Make the shot shorter"), keys: "arrowleft" },
       { id: "edge-second", title: t("In steps of one second"), keys: ["shift+arrowleft", "shift+arrowright"] },
       { id: "edge-cut", title: t("Move only the cut"), keys: ["alt+arrowleft", "alt+arrowright"] },
+      { id: "edge-drop", title: t("Give up a drag"), keys: "escape" },
     ].map((command) => ({ ...command, group: t("On the end of a clip") })),
     ...[
       { id: "frame-move", title: t("Move the frame"), keys: ["arrowleft", "arrowright", "arrowup", "arrowdown"] },
