@@ -1,6 +1,6 @@
 "use client";
 // The row between the film and the timeline: play, cut, and the scale.
-import { CopyPlus, Drum, ImagePlus, Magnet, Minus, MoveHorizontal, Music, Pause, Play, Plus, SkipBack, SkipForward, SquareSplitHorizontal, Trash2, Type, Volume2, VolumeX } from "lucide-react";
+import { ArrowLeftToLine, CopyPlus, Drum, ImagePlus, Magnet, Minus, MoveHorizontal, Pause, Play, Plus, SkipBack, SkipForward, SquareSplitHorizontal, Trash2, Type, Volume2, VolumeX } from "lucide-react";
 import type { ReactNode } from "react";
 import { lengthOf, mostShots } from "@/film/schedule";
 import { t } from "@/i18n";
@@ -33,17 +33,17 @@ export function Deck({ desk, player, onZoom, onFit, fits }: Props) {
       </div>
       <div className="deck-part deck-add">
         <Tool name={t("Add screenshots")} shown icon={<ImagePlus size={19} aria-hidden="true" />} onClick={desk.addPictures} disabled={full} title={reason} />
-        <Tool name={t("Add music")} icon={<Music size={19} aria-hidden="true" />} onClick={desk.addSound} />
       </div>
       <div className="deck-part deck-cut">
         <Tool name={t("Split")} shown icon={<SquareSplitHorizontal size={19} aria-hidden="true" />} onClick={desk.split} disabled={full} title={reason ?? t("Cut the shot in two at the playhead")} />
+        <Tool name={t("End here")} shown icon={<ArrowLeftToLine size={19} aria-hidden="true" />} onClick={desk.endHere} title={t("End the shot at the playhead, also while the film plays")} />
         <Tool name={t("Duplicate")} shown icon={<CopyPlus size={19} aria-hidden="true" />} onClick={desk.duplicate} disabled={full} title={reason} />
         <Tool name={t("Title card")} shown icon={<Type size={19} aria-hidden="true" />} onClick={desk.addCard} disabled={full} title={reason ?? t("Add a shot with only a headline")} />
         <Tool name={t("Delete")} shown icon={<Trash2 size={19} aria-hidden="true" />} onClick={desk.remove} disabled={last} title={last ? t("A film needs at least one shot.") : t("Delete the shot and close the gap")} />
       </div>
       <div className="deck-part deck-beat">
         <Tool name={t("Fit cuts to the beat")} shown icon={<Drum size={19} aria-hidden="true" />} onClick={desk.fit} disabled={!steady} title={steady ? t("Put every cut on the nearest beat") : t("There is no beat to fit to. Add music with a steady beat.")} />
-        <button type="button" className="icon-button" aria-pressed={desk.snap} aria-label={t("Snap cuts to the beat")} title={t("Snap cuts to the beat")} onClick={() => desk.setSnap(!desk.snap)}>
+        <button type="button" className="icon-button" aria-pressed={desk.snap && steady} aria-label={t("Snap cuts to the beat")} title={steady ? t("Snap cuts to the beat") : t("There is no beat to fit to. Add music with a steady beat.")} disabled={!steady} onClick={() => desk.setSnap(!desk.snap)}>
           <Magnet size={19} aria-hidden="true" />
         </button>
       </div>

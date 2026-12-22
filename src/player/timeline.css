@@ -145,7 +145,8 @@
   overflow: hidden;
   font-size: 13px;
   font-weight: 600;
-  line-height: 1;
+  /* Room for the marks above capital letters. */
+  line-height: 1.5;
   white-space: nowrap;
 }
 .tl-name > span {
@@ -317,7 +318,7 @@
 /* Small screens: the playhead stands still and the film moves below it. */
 @media (max-width: 760px) {
   .tl {
-    --tl-clips: 98px;
+    --tl-clips: clamp(96px, 15svh, 138px);
   }
   .tl-scroll {
     scrollbar-width: none;

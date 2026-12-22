@@ -26,7 +26,7 @@ export function Shapes({ place, film, player, supplies, onOpen }: { place: RefOb
       <ul className="shapes-row">
         {formats.map((format) => (
           <li key={format} style={{ flexGrow: ratioOf(format) }}>
-            <button type="button" onClick={() => onOpen(format)} aria-label={t("Open the film in {format}", { format })}>
+            <button type="button" onClick={() => onOpen(format)} title={t("Open the film in {format}", { format })}>
               <span className="shapes-screen" style={{ aspectRatio: String(ratioOf(format)) }}>
                 <Screen player={player} film={film} supplies={supplies} label={t("Video preview")} />
               </span>

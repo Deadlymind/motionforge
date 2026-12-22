@@ -4,14 +4,25 @@
 export const formats = ["16:9", "1:1", "4:5", "9:16"] as const;
 export type Format = (typeof formats)[number];
 
-/** Where the camera looks: a point of the picture, 0 to 1, and how close it is. 1 shows the whole picture. */
-export type Aim = { x: number; y: number; zoom: number };
+/** A point, in shares of the picture, 0 to 1. */
+export type Spot = { x: number; y: number };
+/** Where the camera looks, and how close it is. 1 shows the whole picture. */
+export type Aim = Spot & { zoom: number };
 
 export const moves = ["Push in", "Pull back", "Pan right", "Pan left", "Drift", "Static"] as const;
 export type Move = (typeof moves)[number];
 /** After a split both halves travel the same path, each its own part of it. */
 type Part = { part?: readonly [number, number] };
-export type Camera = ({ move: Move } & Part) | ({ move: "Aimed"; from: Aim; to: Aim } & Part);
+export type Aimed = {
+  move: "Aimed";
+  from: Aim;
+  to: Aim;
+  /** The very point someone chose. Without it, the middle of the last frame. */
+  spot?: Spot | undefined;
+  /** A pointer goes there and clicks. */
+  pointer?: true | undefined;
+} & Part;
+export type Camera = ({ move: Move } & Part) | Aimed;
 
 export const textStyles = ["Clean", "Poster", "Label"] as const;
 export type TextStyle = (typeof textStyles)[number];

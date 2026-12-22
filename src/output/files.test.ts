@@ -1,6 +1,7 @@
 // The writers are checked by reading their files back, box by box.
 import { describe, expect, it } from "vitest";
 import { writeMp4 } from "./mp4";
+import { paceOf } from "./pace";
 import { avcLevel, bitrateFor, presets, sizeFor, vp9Level } from "./presets";
 import type { Reel, Sample } from "./tracks";
 import { length, writeWebm } from "./webm";
@@ -217,5 +218,30 @@ describe("sizes", () => {
     expect(avcLevel(3840, 2160, 30)).toBe("33");
     expect(vp9Level(1920, 1080, 30)).toBe("40");
     expect(bitrateFor(1920, 1080, 30)).toBeGreaterThan(8_000_000);
+  });
+});
+
+describe("the time an export takes", () => {
+  const samples = Array.from({ length: 12 }, (_, index) => ({ key: index % 6 === 0 }));
+  it("is not judged by the frame that wakes the encoder up, nor by the key frames of the test", () => {
+    // 400 ms to wake up, then 20 ms for a frame and 50 ms for a key frame.
+    let now = 400;
+    const moments = samples.map(({ key }, index) => {
+      now += index === 0 ? 0 : key ? 50 : 20;
+      return now;
+    });
+    // Waking up takes longer than the whole test here, so only the whole time can be used.
+    expect(paceOf(0, moments, samples).other).toBeCloseTo(now / 12, 6);
+    const pace = paceOf(300, moments, samples);
+    expect(pace.other).toBeCloseTo(20, 6);
+    expect(pace.key).toBeCloseTo(50, 6);
+  });
+  it("counts the whole test when an encoder hands out everything at the end", () => {
+    const pace = paceOf(0, samples.map((_, index) => 1200 + index * 0.1), samples);
+    expect(pace.other).toBeCloseTo(100.1, 1);
+    expect(pace.key).toBe(pace.other);
+  });
+  it("can be asked before anything came out", () => {
+    expect(paceOf(5, [], [])).toEqual({ key: 0, other: 0 });
   });
 });

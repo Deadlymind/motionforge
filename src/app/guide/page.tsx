@@ -21,6 +21,7 @@ const keys: [group: string, list: [keys: string[], does: string][]][] = [
     [
       [["enter"], "Write the headline"],
       [["mod+b"], "Split the shot at the playhead"],
+      [["c"], "End the shot at the playhead, also while the film plays"],
       [["mod+d"], "Duplicate the shot"],
       [["delete"], "Delete the shot and close the gap"],
       [["alt+left", "alt+right"], "Move the shot"],

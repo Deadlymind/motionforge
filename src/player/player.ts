@@ -1,7 +1,7 @@
 "use client";
 // The clock of a film. It lives outside React: sixty times a second it tells
 // the screens and the playhead what time it is, and nothing else has to render.
-import { type Mix, startSound } from "@/sound/mix";
+import { type Mix, startSound, type Voice } from "@/sound/mix";
 
 type Listener = () => void;
 export type Heard = Mix & { buffer: AudioBuffer };
@@ -18,7 +18,7 @@ export class Player {
   #from = { film: 0, clock: 0 };
   #sound: Heard | null = null;
   #context: AudioContext | undefined;
-  #voice: { stop: () => void } | undefined;
+  #voice: Voice | undefined;
   #request = 0;
   #frame = new Set<Listener>();
   #state = new Set<Listener>();
@@ -64,9 +64,12 @@ export class Player {
 
   setLength(length: number): void {
     if (length === this.#length) return;
+    if (this.#playing) this.#time = this.#clock();
     this.#length = length;
     this.#time = Math.min(this.#time, length);
-    if (this.#playing) this.#begin();
+    // The music plays on. Only its end moves.
+    if (this.#playing && this.#voice && this.#context) this.#voice.endAt(length, this.#context.currentTime, this.#time);
+    else if (this.#playing) this.#begin();
     this.refresh();
   }
 

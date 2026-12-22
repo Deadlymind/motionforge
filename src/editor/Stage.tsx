@@ -4,6 +4,7 @@
 import { Check, Play } from "lucide-react";
 import { type CSSProperties, useMemo, useRef, useState } from "react";
 import { aimAt, asAimed, lookAt, pointAt, rest } from "@/film/camera";
+import { aimedCamera } from "@/film/edit";
 import { type Layout, ratioOf } from "@/film/layout";
 import { layoutFor, type PaintOptions, type Supplies } from "@/film/paint";
 import { cue } from "@/film/schedule";
@@ -38,9 +39,6 @@ type Props = {
   onPlayShot: () => void;
 };
 
-/** How close the camera goes when nobody has said it yet. */
-const usualZoom = 2.2;
-
 export function Stage({ player, film, supplies, index, aiming, onAiming, onCamera, onText, onPlayShot }: Props) {
   useLocale();
   const frame = useRef<HTMLDivElement>(null);
@@ -69,9 +67,9 @@ export function Stage({ player, film, supplies, index, aiming, onAiming, onCamer
     if (part === "text" && !aiming) onText();
     if (part !== "picture") return;
     player.pause();
-    const aimed = shot.camera.move === "Aimed" ? asAimed(shot.camera, energy) : { move: "Aimed" as const, from: rest, to: { ...rest, zoom: usualZoom } };
+    const aimed = aimedCamera(film, shot);
     onAiming(true);
-    onCamera({ ...aimed, to: aimAt(layout, point, Math.max(aimed.to.zoom, 1.25)) }, "done");
+    onCamera({ ...aimed, to: aimAt(layout, point, Math.max(aimed.to.zoom, 1.25)), spot: point }, "done");
   };
 
   return (

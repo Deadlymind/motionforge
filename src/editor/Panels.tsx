@@ -5,17 +5,18 @@ import { ArrowLeftRight, ChevronLeft, ChevronRight, Crosshair, Drum, FilePlus2, 
 import { type RefObject, useMemo } from "react";
 import { coloursOf } from "@/film/backdrop";
 import { asAimed, closest, keepOn } from "@/film/camera";
-import { changeLook, changeShot, changeText, plainLook, runOf } from "@/film/edit";
+import { aimedCamera, changeLook, changeShot, changeText, plainLook, runOf } from "@/film/edit";
 import { placeIn, ratioOf } from "@/film/layout";
 import { pictureName } from "@/film/sample";
 import { longest, setLength, shortest, startsOf } from "@/film/schedule";
 import { type Backdrop, backdropNames, type Camera, type Film, type Format, formats, type Frame, frames, longestBrand, longestText, type Move, moves, type Shot, type TextPlace, textPlaces, textStyles, type Transition, transitions } from "@/film/types";
 import { plural, t } from "@/i18n";
 import { decimal } from "@/player/time";
+import { useMedia } from "@/player/use-player";
 import { useLocale } from "@/use-locale";
 import { Check, Choice, Slider } from "./controls";
 import { alone, type Desk } from "./desk";
-import { Mini } from "./Mini";
+import { heightOf, Mini, widthOf } from "./Mini";
 import { useLayout } from "./Stage";
 
 type Props = { desk: Desk };
@@ -28,7 +29,6 @@ export function TextPanel({ desk, field, only, setOnly }: Props & { field: RefOb
   const many = to - from + 1;
   const change = (patch: Partial<Pick<Shot, "text" | "style" | "place">>, label?: string) => edit((now) => changeText(now, index, patch, !only), label);
   const ratio = ratioOf(film.format);
-  const height = ratio < 1 ? 84 : ratio === 1 ? 72 : 56;
   // Without a headline the choices show how one would look.
   const filled = useMemo<Shot>(() => ({ ...shot, text: shot.text.trim() || t("Headline") }), [shot]);
   const styles = useMemo(() => textStyles.map((style) => ({ style, film: alone(shown, { ...filled, style }) })), [shown, filled]);
@@ -54,8 +54,8 @@ export function TextPanel({ desk, field, only, setOnly }: Props & { field: RefOb
         {shot.text.length > longestText - 15 ? <p className="hint">{plural(longestText - shot.text.length, "{count} more character fits", "{count} more characters fit")}</p> : null}
         {many > 1 || only ? <Check label={many > 1 ? t("Change it in all {count} shots it runs over", { count: many }) : t("Change it in all shots it runs over")} checked={!only} onChange={(all) => setOnly(!all)} /> : null}
       </div>
-      <Choice legend={t("Style")} value={shot.style} onChange={(style) => change({ style })} options={styles.map(({ style, film: one }) => ({ value: style, label: t(style), picture: <Mini film={one} time={time} supplies={supplies} height={height} /> }))} />
-      <Choice legend={t("Place")} value={placeIn(shot.place, ratio)} onChange={(place) => change({ place })} options={places.map(({ place, film: one }) => ({ value: place, label: names[place], picture: <Mini film={one} time={time} supplies={supplies} height={height} /> }))} />
+      <Choice legend={t("Style")} value={shot.style} onChange={(style) => change({ style })} options={styles.map(({ style, film: one }) => ({ value: style, label: t(style), picture: <Mini film={one} time={time} supplies={supplies} /> }))} />
+      <Choice legend={t("Place")} value={placeIn(shot.place, ratio)} onChange={(place) => change({ place })} options={places.map(({ place, film: one }) => ({ value: place, label: names[place], picture: <Mini film={one} time={time} supplies={supplies} /> }))} />
     </>
   );
 }
@@ -69,11 +69,9 @@ export function CameraPanel({ desk }: Props) {
   const { camera } = shot;
   const energy = film.look.energy;
   const set = (next: Camera, label?: string) => edit((now) => changeShot(now, index, { camera: next }), label);
-  const options = useMemo(() => (["Aimed", ...moves] as AnyMove[]).map((move) => ({ move, film: alone(shown, { ...shot, camera: move === "Aimed" ? (shot.camera.move === "Aimed" ? shot.camera : { move, from: { x: 0.5, y: 0.5, zoom: 1 }, to: { x: 0.5, y: 0.5, zoom: 2.2 } }) : { move } }) })), [shown, shot]);
+  const options = useMemo(() => (["Aimed", ...moves] as AnyMove[]).map((move) => ({ move, film: alone(shown, { ...shot, camera: move === "Aimed" ? aimedCamera(shown, shot) : { move } }) })), [shown, shot]);
   if (!shot.picture) return <p className="empty">{t("This shot is a title card. It has no picture for a camera to move over.")}</p>;
   const aimed = camera.move === "Aimed" ? asAimed(camera, energy) : null;
-  const ratio = ratioOf(film.format);
-  const height = ratio < 1 ? 84 : ratio === 1 ? 72 : 56;
   const zoom = (end: "from" | "to", value: number) => {
     if (aimed && layout) set({ ...aimed, [end]: keepOn(layout, { ...aimed[end], zoom: value }) }, `zoom-${end}-${shot.id}`);
   };
@@ -91,8 +89,8 @@ export function CameraPanel({ desk }: Props) {
           value: move,
           label: move === "Aimed" ? t("Aim") : t(move),
           picture: (
-            <span className="move-picture" data-move={move} data-ltr="">
-              <Mini film={one} time={0} supplies={supplies} height={height} runs={[0, shot.seconds]} flat />
+            <span className="move-picture" data-move={move} data-ltr="" style={{ width: widthOf(film.format) }}>
+              <Mini film={one} time={0} supplies={supplies} runs={[0, shot.seconds]} flat />
               <i />
               <i />
             </span>
@@ -107,11 +105,12 @@ export function CameraPanel({ desk }: Props) {
               <Crosshair size={18} aria-hidden="true" />
               {t("Move the frames")}
             </button>
-            <button type="button" className="key" onClick={() => set({ move: "Aimed", from: aimed.to, to: aimed.from })}>
+            <button type="button" className="key" onClick={() => set({ ...aimed, from: aimed.to, to: aimed.from, spot: undefined })}>
               <ArrowLeftRight size={18} aria-hidden="true" />
               {t("Swap start and end")}
             </button>
           </div>
+          <Check label={t("A pointer goes to the spot and clicks")} checked={!!aimed.pointer} onChange={(on) => set({ ...aimed, pointer: on || undefined })} />
           <Slider label={t("Zoom at the start")} value={aimed.from.zoom} min={1} max={closest} step={0.05} onChange={(value) => zoom("from", value)} />
           <Slider label={t("Zoom at the end")} value={aimed.to.zoom} min={1} max={closest} step={0.05} onChange={(value) => zoom("to", value)} />
         </>
@@ -170,7 +169,6 @@ export function ShotPanel({ desk }: Props) {
   };
   const before = shown.shots[index - 1];
   const now = shown.shots[index];
-  const height = ratioOf(film.format) < 1 ? 84 : ratioOf(film.format) === 1 ? 72 : 56;
   const ways = useMemo(() => {
     if (!before) return [];
     const pair = (enter: Transition): Film => ({ ...shown, sound: null, look: { ...shown.look, blend: 0.8 }, shots: [{ ...before, seconds: 1, enter: "Cut" }, { ...now, seconds: 1.6, enter }] });
@@ -211,7 +209,7 @@ export function ShotPanel({ desk }: Props) {
           legend={t("Way in")}
           value={(shot.enter ?? "Film") as Way}
           onChange={(way) => edit((one) => changeShot(one, index, { enter: way === "Film" ? undefined : way }))}
-          options={ways.map(({ way, film: one }) => ({ value: way, label: way === "Film" ? t("As in the film") : t(way), picture: <Mini film={one} time={(way === "Film" ? film.look.transition : way) === "Cut" ? 1.4 : 1.36} supplies={supplies} height={height} runs={[0.7, 2.1]} /> }))}
+          options={ways.map(({ way, film: one }) => ({ value: way, label: way === "Film" ? t("As in the film") : t(way), picture: <Mini film={one} time={(way === "Film" ? film.look.transition : way) === "Cut" ? 1.4 : 1.36} supplies={supplies} runs={[0.7, 2.1]} /> }))}
         />
       ) : (
         <p className="hint">{t("This is the first shot, so there is no transition into it.")}</p>
@@ -249,11 +247,12 @@ export function FilmPanel({ desk }: Props) {
   const pictured = shot.picture ? shot : (shown.shots.find((one) => one.picture) ?? shot);
   const mounts = useMemo(() => frames.map((frame) => ({ frame, film: alone({ ...shown, look: { ...shown.look, frame } }, { ...pictured, camera: { move: "Static" }, text: "" }) })), [shown, pictured]);
   const own = film.shots.some((one) => one.backdrop || one.enter);
-  const height = ratioOf(film.format) < 1 ? 84 : ratioOf(film.format) === 1 ? 72 : 44;
+  // Four in a row: a little smaller than three.
+  const height = Math.round(heightOf(film.format) * 0.78);
   const names: Record<Frame, string> = { Browser: t("Browser"), Phone: t("Phone"), Shadow: t("Shadow"), Plain: t("Plain") };
   return (
     <>
-      <Choice legend={t("Shape")} className="shapes-choice" value={film.format} onChange={(format: Format) => edit((now) => ({ ...now, format }))} options={shapes.map(({ format, film: one }) => ({ value: format, label: format, picture: <Mini film={one} time={shot.seconds * 0.6} supplies={supplies} height={66} /> }))} />
+      <Choice legend={t("Shape")} className="shapes-choice" value={film.format} onChange={(format: Format) => edit((now) => ({ ...now, format }))} options={shapes.map(({ format, film: one }) => ({ value: format, label: format, picture: <Mini film={one} time={shot.seconds * 0.6} supplies={supplies} height={66} fixed /> }))} />
       <Choice legend={t("Frame")} className="four" value={look.frame} onChange={(frame) => edit((now) => changeLook(now, { frame }))} options={mounts.map(({ frame, film: one }) => ({ value: frame, label: names[frame], picture: <Mini film={one} time={0} supplies={supplies} height={height} /> }))} />
       <Backdrops legend={t("Backdrop of the film")} value={look.backdrop} onChange={(backdrop) => backdrop && edit((now) => changeLook(now, { backdrop }), backdrop.startsWith("#") ? "backdrop" : undefined)} />
       <Choice legend={t("Transition")} className="words" value={look.transition} onChange={(transition) => edit((now) => changeLook(now, { transition }))} options={transitions.map((transition) => ({ value: transition, label: t(transition) }))} />
@@ -297,6 +296,7 @@ const counts = [1, 2, 4] as const;
 export function SoundPanel({ desk }: Props) {
   useLocale();
   const { film, heard, track, tempo, beats, edit } = desk;
+  const touch = useMedia("(hover: none)");
   const { sound } = film;
   if (!sound)
     return (
@@ -333,7 +333,7 @@ export function SoundPanel({ desk }: Props) {
               {t("Use the built-in track")}
             </button>
           ) : null}
-          <button type="button" className="key" onClick={() => edit((now) => ({ ...now, sound: null }))}>
+          <button type="button" className="key" onClick={desk.removeSound}>
             <Trash2 size={18} aria-hidden="true" />
             {t("Remove soundtrack")}
           </button>
@@ -363,6 +363,7 @@ export function SoundPanel({ desk }: Props) {
         ) : (
           <p>{t("No steady beat was found in this track. You can still place the cuts by hand, next to the waveform.")}</p>
         )}
+        <p>{touch ? t("To cut by ear, play the film and tap “End here” whenever a shot should end.") : t("To cut by ear, play the film and press C whenever a shot should end.")}</p>
       </div>
       <Slider label={t("Volume")} value={sound.volume} min={0} max={100} step={1} unit="%" onChange={(volume) => set({ volume }, "volume")} />
       <Slider label={t("Music start")} value={sound.start} min={0} max={Math.max(0.1, Math.floor((long - 0.1) * 10) / 10)} step={0.1} unit="s" onChange={(start) => set({ start }, "start")} hint={t("You can also drag the waveform.")} />

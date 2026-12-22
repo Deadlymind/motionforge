@@ -1,4 +1,4 @@
-import { pageMetadata } from "../product";
+import { pageMetadata, product } from "../product";
 import "../pages.css";
 
 export const metadata = pageMetadata("/faq/", "FAQ", "Where files are processed, how the beats are found, what browsers can export, and how to keep your work.");
@@ -24,9 +24,9 @@ export default function Page() {
       </script>
       <header>
         <h1>FAQ</h1>
-        <p>Something is missing here? The source and its issue list are open to everyone.</p>
-        <a href="/guide/" className="key">
-          How it works
+        <p>Is your question missing here? Ask it on GitHub, where everyone can see the answer.</p>
+        <a href={`${product.source}/issues`} target="_blank" rel="noreferrer" className="key">
+          Ask on GitHub
         </a>
       </header>
       <div className="answers">

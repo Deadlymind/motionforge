@@ -87,7 +87,7 @@ test.describe("the film on the home page", () => {
     await page.locator("body").press("Shift+ArrowRight");
     await page.locator("body").press("Shift+ArrowRight");
     await page.locator("body").press("ArrowRight");
-    expect(await seconds(page)).toBeCloseTo(3.1, 1);
+    await expect.poll(() => seconds(page)).toBeCloseTo(3.1, 1);
     await expect(page.locator(".bay-parts [data-current]")).toContainText("Click the spot");
     await page.locator("body").press("Space");
     await expect(page.getByRole("button", { name: "Pause", exact: true }).first()).toBeVisible();
@@ -148,7 +148,7 @@ test.describe("the film on the home page", () => {
     await page.waitForTimeout(500);
     await shoot(page, "home-moves");
     await expect(page.locator(".delivery dd li").first()).toContainText("frames a second");
-    await page.getByRole("button", { name: "Open the film in 9:16" }).click();
+    await page.getByRole("button", { name: "A phone held upright" }).click();
     await page.waitForURL("**/editor/");
     await settle(page, 700);
     await shoot(page, "editor-tall");
@@ -240,11 +240,28 @@ test.describe("the editor", () => {
     const first = await at();
     // The frame is around the point that was clicked.
     expect(Math.abs(first.x + first.width / 2 - (stage.x + stage.width * 0.48))).toBeLessThan(12);
-    await page.mouse.move(first.x + first.width / 2, first.y + first.height / 2);
+    // In the middle stands the pointer, so the frame is taken beside it.
+    const pointer = page.getByRole("slider", { name: "Where the pointer clicks" });
+    const tip = async () => {
+      const { x, y } = (await pointer.boundingBox()) ?? { x: 0, y: 0 };
+      return { x: x + 14, y: y + 12 };
+    };
+    const before = await tip();
+    expect(Math.abs(before.x - (stage.x + stage.width * 0.48))).toBeLessThan(3);
+    expect(Math.abs(before.y - (stage.y + stage.height * 0.62))).toBeLessThan(3);
+    await page.mouse.move(first.x + first.width * 0.25, first.y + first.height * 0.75);
     await page.mouse.down();
-    await page.mouse.move(first.x + first.width / 2 + 90, first.y + first.height / 2 + 10, { steps: 5 });
+    await page.mouse.move(first.x + first.width * 0.25 + 30, first.y + first.height * 0.75 + 10, { steps: 5 });
     await page.mouse.up();
-    expect((await at()).x - first.x).toBeGreaterThan(70);
+    expect(Math.abs((await at()).x - first.x - 30)).toBeLessThan(3);
+    // What it clicks comes along, and can be put somewhere else.
+    expect(Math.abs((await tip()).x - before.x - 30)).toBeLessThan(3);
+    await page.mouse.move(before.x + 34, before.y + 16);
+    await page.mouse.down();
+    await page.mouse.move(before.x + 4, before.y - 24, { steps: 5 });
+    await page.mouse.up();
+    expect(Math.abs((await tip()).x - before.x)).toBeLessThan(3);
+    expect(Math.abs((await at()).x - first.x - 30)).toBeLessThan(3);
     await end.focus();
     await page.keyboard.press("+");
     await expect.poll(async () => Number(await end.getAttribute("aria-valuenow"))).toBeGreaterThan(2.3);
@@ -257,7 +274,35 @@ test.describe("the editor", () => {
     await expect(page.getByRole("button", { name: "Play", exact: true })).toBeVisible({ timeout: 8000 });
     expect(await seconds(page)).toBeCloseTo(2.4, 0);
     await shoot(page, "editor-aimed");
+    // The pointer is part of the film, and can be left out.
+    const picture = () => page.locator(".stage canvas").evaluate((element) => (element as HTMLCanvasElement).toDataURL());
+    const clicked = await picture();
+    const choice = page.getByRole("checkbox", { name: "A pointer goes to the spot and clicks" });
+    await expect(choice).toBeChecked();
+    await choice.uncheck();
+    await expect.poll(picture).not.toBe(clicked);
+    await page.locator("body").press("ControlOrMeta+z");
+    await expect(choice).toBeChecked();
+    await expect.poll(picture).toBe(clicked);
     expect(problems).toEqual([]);
+  });
+
+  test("cuts by ear while the film plays", async ({ page }) => {
+    await openEditor(page);
+    const edge = page.getByRole("slider", { name: "End of shot 1", exact: true });
+    const length = async () => Number(await edge.getAttribute("aria-valuenow"));
+    await page.locator("body").press("Space");
+    await expect.poll(() => seconds(page), { intervals: [40] }).toBeGreaterThan(1.1);
+    await page.locator("body").press("c");
+    // The shot ends on the beat next to the key press, and the film plays on.
+    await expect.poll(length).toBeLessThan(2.4);
+    const cut = await length();
+    expect(Math.abs(cut * 2 - Math.round(cut * 2))).toBeLessThan(0.03);
+    await expect(page.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
+    await expect.poll(() => seconds(page)).toBeGreaterThan(cut + 0.4);
+    await page.locator("body").press("Space");
+    await page.locator("body").press("ControlOrMeta+z");
+    await expect.poll(length).toBe(2.5);
   });
 
   test("makes a film of one's own and finds it again after a reload", async ({ page }) => {
@@ -495,6 +540,8 @@ test("the film holds in every shape", async ({ page }) => {
   for (const shape of ["16:9", "1:1", "4:5", "9:16"]) {
     await page.getByRole("tab", { name: "Film" }).click();
     await page.getByRole("radio", { name: shape }).check();
+    // The arrow keys would choose another shape as long as this one has the focus.
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
     await page.locator("body").press("Home");
     await settle(page, 300);
     const frames: string[] = [];

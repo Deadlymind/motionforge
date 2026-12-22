@@ -44,6 +44,7 @@ export function commandsOf(desk: Desk, player: Player, { playing, history, write
       { id: "undo", title: t("Undo"), keys: "mod+z", run: history.undo, when: history.canUndo, whileWriting: false },
       { id: "redo", title: t("Redo"), keys: ["mod+shift+z", "mod+y"], run: history.redo, when: history.canRedo, whileWriting: false },
       { id: "split", title: t("Split"), keys: "mod+b", run: desk.split },
+      { id: "end-here", title: t("End the shot here"), keys: "c", run: desk.endHere },
       { id: "duplicate", title: t("Duplicate"), keys: "mod+d", run: desk.duplicate, when: room },
       { id: "delete", title: t("Delete"), keys: ["delete", "backspace"], run: desk.remove, when: last > 0 },
       { id: "left", title: t("Move the shot left"), keys: "alt+arrowleft", run: () => desk.move(-1), when: index > 0 },

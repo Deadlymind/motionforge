@@ -184,6 +184,35 @@
   top: 0;
   bottom: auto;
 }
+/* What the pointer clicks. The tip of the arrow is the spot. */
+.aim-spot {
+  position: absolute;
+  z-index: 4;
+  width: 44px;
+  height: 48px;
+  margin: -12px 0 0 -14px;
+  outline: none;
+  cursor: grab;
+  touch-action: none;
+}
+.aim-spot svg {
+  width: 27px;
+  height: 36px;
+  margin: 9px 0 0 11px;
+  overflow: visible;
+  fill: #1d1f23;
+  stroke: #ffffff;
+  stroke-width: 2.4;
+  stroke-linejoin: round;
+  paint-order: stroke;
+  filter: drop-shadow(0 2px 3px rgb(12 14 18 / 0.45));
+}
+.aim-spot:active {
+  cursor: grabbing;
+}
+.aim-spot:focus-visible {
+  outline: 3px solid #ffffff;
+}
 .aim-corner {
   position: absolute;
   width: 30px;
@@ -486,10 +515,6 @@
   display: flex;
   align-items: flex-end;
   gap: 14px;
-}
-.shapes-choice .mini {
-  width: auto;
-  height: 62px;
 }
 .words .choice-row {
   display: flex;
@@ -915,7 +940,13 @@
   clip-path: polygon(0 0, 100% 0, 100% 50%, 50% 100%, 0 50%);
 }
 
-@media (max-width: 1320px) {
+/* The names of the tools need more room in most languages than in English. */
+@media (max-width: 1560px) {
+  html:not([lang="en"]) .deck .tool span {
+    display: none;
+  }
+}
+@media (max-width: 1360px) {
   .deck .tool span {
     display: none;
   }
@@ -944,7 +975,6 @@
   .editor[data-sheet] > :is(.deck, .tl) {
     display: none;
   }
-  .bar-add,
   .bar-state:not([data-state="refused"]) {
     display: none;
   }
@@ -977,6 +1007,11 @@
     flex-wrap: wrap;
     justify-content: space-between;
   }
+  .deck::after {
+    content: "";
+    order: 2;
+    flex: 1 0 100%;
+  }
   .deck-part {
     border: 0;
     gap: 0;
@@ -989,14 +1024,13 @@
     order: 1;
   }
   .deck-cut {
-    order: 2;
-  }
-  .deck-beat {
     order: 3;
   }
-  .deck-add {
-    display: flex;
+  .deck-beat {
     order: 4;
+  }
+  .deck-add {
+    order: 5;
   }
   .deck :is(.tool, .icon-button) {
     width: 44px;
@@ -1038,10 +1072,25 @@
     min-height: 44px;
   }
 }
+@media (min-width: 761px) and (max-width: 900px) {
+  html[lang="en"] .deck .tool {
+    width: auto;
+    padding-inline: 9px;
+  }
+  html[lang="en"] .deck .tool span {
+    display: inline;
+  }
+}
 @media (max-width: 760px) {
   /* Here the film moves under the playhead and is never seen as a whole. */
   .deck .deck-fit {
     display: none;
+  }
+  .bar-add {
+    display: none;
+  }
+  .deck-add {
+    display: flex;
   }
 }
 @media (max-width: 600px) {
@@ -1122,7 +1171,7 @@ body:has(.editor) .k-toasts {
 }
 @media (max-width: 900px) {
   body:has(.editor) .k-toasts {
-    bottom: 368px;
+    bottom: calc(clamp(96px, 15svh, 138px) + 272px);
   }
   body:has(.editor[data-sheet]) .k-toasts {
     bottom: calc(min(54dvh, 470px) + 64px);

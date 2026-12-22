@@ -50,6 +50,8 @@ function colourOf(space: VideoColorSpaceInit | undefined): Colour | undefined {
 /** Collects what an encoder puts out. Finished parts go into blobs, which the browser may keep on disk. */
 class Collector {
   samples: Sample[] = [];
+  /** When each of them came out. */
+  moments: number[] = [];
   #loose: { sample: Sample; data: Uint8Array<ArrayBuffer> }[] = [];
   #bytes = 0;
   add(chunk: EncodedVideoChunk | EncodedAudioChunk, duration: number, key = chunk.type === "key"): void {
@@ -57,6 +59,7 @@ class Collector {
     chunk.copyTo(data);
     const sample: Sample = { data, size: data.length, timestamp: chunk.timestamp, duration: chunk.duration || duration, key };
     this.samples.push(sample);
+    this.moments.push(performance.now());
     this.#loose.push({ sample, data });
     this.#bytes += data.length;
     if (this.#bytes > 24_000_000) this.#settle();
@@ -83,7 +86,7 @@ function picturesAt(film: Film, time: number): string[] {
 }
 
 /** Encodes the frames at these times. Used for the whole film, and for a few frames to find out how long it will take. */
-export async function encodeFrames(job: Omit<Job, "container" | "preset" | "track" | "onProgress"> & { codec: Codec; rate: number; onProgress?: (progress: Progress) => void }, frames: readonly number[], isKey: (position: number) => boolean): Promise<Pick<VideoTrack, "setup" | "colour" | "samples">> {
+export async function encodeFrames(job: Omit<Job, "container" | "preset" | "track" | "onProgress"> & { codec: Codec; rate: number; onProgress?: (progress: Progress) => void }, frames: readonly number[], isKey: (position: number) => boolean): Promise<Pick<VideoTrack, "setup" | "colour" | "samples"> & { moments: number[] }> {
   const { film, supplies, library, signal, codec, rate, onProgress } = job;
   const { width, height } = codec.config;
   const canvas = document.createElement("canvas");
@@ -132,7 +135,7 @@ export async function encodeFrames(job: Omit<Job, "container" | "preset" | "trac
     }
     await encoder.flush();
     if (failure) throw failure;
-    return { setup, colour, samples: collector.samples };
+    return { setup, colour, samples: collector.samples, moments: collector.moments };
   } catch (error) {
     if (signal.aborted) throw stopped();
     throw error;

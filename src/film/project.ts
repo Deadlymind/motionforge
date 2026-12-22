@@ -17,6 +17,7 @@ import {
   moves,
   newId,
   type Shot,
+  type Spot,
   textPlaces,
   textStyles,
   transitions,
@@ -63,15 +64,19 @@ function readAim(value: unknown): Aim {
   const { x, y, zoom } = record(value);
   return { x: number(x, -1, 2), y: number(y, -1, 2), zoom: number(zoom, 1, closest) };
 }
+function readSpot(value: unknown): Spot {
+  const { x, y } = record(value);
+  return { x: number(x, 0, 1), y: number(y, 0, 1) };
+}
 function readCamera(value: unknown): Camera {
-  const { move, from, to, part } = record(value);
+  const { move, from, to, part, spot, pointer } = record(value);
   let share: readonly [number, number] | undefined;
   if (part !== undefined) {
     const [start, end] = list(part, 2);
     share = [number(start, 0, 1), number(end, 0, 1)];
   }
   const rest = share ? { part: share } : {};
-  if (move === "Aimed") return { move, from: readAim(from), to: readAim(to), ...rest };
+  if (move === "Aimed") return { move, from: readAim(from), to: readAim(to), ...(spot === undefined ? {} : { spot: readSpot(spot) }), ...(pointer === true ? { pointer } : {}), ...rest };
   return { move: oneOf(move, moves), ...rest };
 }
 function readBackdrop(value: unknown): Backdrop {

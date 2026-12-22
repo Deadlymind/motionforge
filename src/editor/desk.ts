@@ -29,6 +29,8 @@ export type Desk = {
   playShot: () => void;
   aim: () => void;
   split: () => void;
+  /** Ends the shot at the playhead, also while the film plays. */
+  endHere: () => void;
   duplicate: () => void;
   remove: () => void;
   move: (by: number) => void;
@@ -39,6 +41,7 @@ export type Desk = {
   replacePicture: () => void;
   addSound: () => void;
   useBuiltIn: () => void;
+  removeSound: () => void;
   openProject: () => void;
   saveProject: () => void;
   startNew: () => void;

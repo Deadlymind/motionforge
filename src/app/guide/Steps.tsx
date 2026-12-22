@@ -28,10 +28,10 @@ export function Steps() {
         <p>Click the headline in the picture or on the timeline and type. Choose one of three styles and where it stands. If neighbouring shots have the same headline, it stays up while the pictures change.</p>
       </Cue>
       <Cue still={<Still shot="aim" label={t("Video preview")} />} title="Aim the camera">
-        <p>Click the spot in the picture where the camera should go. Two frames appear: the light one is the start, the orange one the end. Drag them, or drag a corner to go closer. For everything else there are five ready-made moves.</p>
+        <p>Click the spot in the picture where the camera should go. Two frames appear: the light one is the start, the orange one the end. Drag them, or drag a corner to go closer. If you like, a pointer goes to the spot and clicks. For everything else there are five ready-made moves.</p>
       </Cue>
       <Cue still={<Still shot="beat-3" change={beat} label={t("Video preview")} />} title="Cut on the beat">
-        <p>Drag the end of a clip to change its length, and it catches on the beats of the music. Hold Alt to move only the cut and leave the rest of the film where it is. Or let one click put every cut on the nearest beat.</p>
+        <p>Drag the end of a clip to change its length, and it catches on the beats of the music. Hold Alt to move only the cut and leave the rest of the film where it is. One click puts every cut on the nearest beat. Or play the film and press C whenever a shot should end.</p>
       </Cue>
       <Cue still={<Still shot="shape" change={tall} label={t("Video preview")} />} title="Choose a shape and export">
         <p>The same film works in 16:9, 1:1, 4:5 and 9:16. The export window tries out a few frames in every size and tells you how large the file will be and how long it will take. You can go on editing meanwhile.</p>

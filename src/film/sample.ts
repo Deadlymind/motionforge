@@ -8,7 +8,7 @@ type Plan = Pick<Shot, "id" | "style" | "place" | "camera" | "seconds" | "enter"
 
 const still: Camera = { move: "Static" };
 /** The corner of the first screen with a line that can only be read from close by. */
-const corner = (turned: boolean): Camera => ({ move: "Aimed", from: { x: 0.5, y: 0.5, zoom: 1 }, to: { x: turned ? 0.19 : 0.81, y: 0.42, zoom: 2.5 } });
+const corner = (turned: boolean): Camera => ({ move: "Aimed", from: { x: 0.5, y: 0.5, zoom: 1 }, to: { x: turned ? 0.19 : 0.81, y: 0.42, zoom: 2.5 }, spot: { x: turned ? 0.12 : 0.88, y: 0.38 }, pointer: true });
 
 const plan = (turned: boolean): Plan[] => [
   { id: "drop", sample: 0, text: "Drop in your screenshots", style: "Poster", place: "Above", camera: { move: "Push in" }, seconds: 2.5, backdrop: "Tangerine" },

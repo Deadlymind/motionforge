@@ -18,7 +18,7 @@ import { useLocale } from "@/use-locale";
 /** What to read while each part of the film is under the playhead. */
 const parts = [
   "PNG, JPEG, WebP, AVIF or GIF. Each picture becomes a shot, and you decide how long it stays.",
-  "Click the spot people should see. Then drag where the camera starts and where it stops.",
+  "Click the spot people should see. The camera goes there, and a pointer clicks it if you like.",
   "The beats of your music are found and marked. One click puts every cut on a beat.",
   "Three styles, five places, and your words wrap to fit. Change this headline and watch the film.",
   "16:9, 1:1, 4:5 or 9:16. The words and the picture are set again for each of them.",

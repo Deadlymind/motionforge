@@ -1,13 +1,14 @@
 // Draws one moment of a film. The preview, the thumbnails and the exported
 // video all come through here, so what you see is what you get.
-import { type Colours, coloursOf, type Context, paintBackdrop } from "./backdrop";
-import { centre, intrusion, type Look as CameraLook, lookAt } from "./camera";
+import { type Colours, coloursOf, type Context, luminance, paintBackdrop, readHex } from "./backdrop";
+import { centre, intrusion, type Look as CameraLook, lookAt, seenAt, spotOf } from "./camera";
 import { footageSize, paintFootage, type Words } from "./footage";
 import { frameSize, type Layout, layoutOf, plateAir } from "./layout";
 import { forgetWidths, rulerFor, setAt, setFont, type Typefaces } from "./lettering";
+import { handAt, paintHand } from "./pointer";
 import { cue, startsOf } from "./schedule";
 import { directionOf } from "./text";
-import { type Backdrop, clamp, type Film, type Frame, type Shot, type TextStyle } from "./types";
+import { type Backdrop, clamp, type Film, type Frame, mix, type Shot, type TextStyle } from "./types";
 
 export type Still = { image: CanvasImageSource; width: number; height: number };
 /** What the painter needs besides the film itself. */
@@ -153,6 +154,21 @@ function paintPicture(c: Context, layout: Layout, look: CameraLook, shot: Shot, 
   c.restore();
 }
 
+/** The pointer of an aimed camera. It moves with the picture, but keeps its size. */
+function paintPointer(c: Context, layout: Layout, look: CameraLook, shot: Shot, frame: Frame, colours: Colours, progress: number): void {
+  const { camera, seconds } = shot;
+  if (camera.move !== "Aimed" || !camera.pointer) return;
+  const [start, end] = camera.part ?? [0, 1];
+  const { at, since } = handAt(spotOf(layout, camera), mix(start, end, progress), seconds / Math.max(0.01, end - start));
+  const { stage } = layout;
+  c.save();
+  c.beginPath();
+  c.rect(stage.x, stage.y, stage.width, stage.height);
+  c.clip();
+  paintHand(c, seenAt(layout, look, at), since, frame === "Phone", luminance(readHex(colours.ground) ?? [0, 0, 0]) > 0.7 ? colours.ink : colours.ground);
+  c.restore();
+}
+
 /** `elapsed` is the time since the headline came on, which may be a few shots ago. */
 function paintText(c: Context, layout: Layout, style: TextStyle, over: boolean, colours: Colours, faces: Typefaces, elapsed: number): void {
   const { text } = layout;
@@ -245,7 +261,11 @@ function paintShot(c: Context, ratio: number, film: Film, index: number, elapsed
   const colours = coloursOf(backdrop);
   const layout = layoutFor(c, film, shot, ratio, supplies);
   paintBackdrop(c, frame.width, frame.height, backdrop, progress, elapsed);
-  if (shot.picture) paintPicture(c, layout, flat ? { x: 0.5, y: 0.5, zoom: 1, turn: 0 } : lookAt(shot.camera, film.look.energy, progress, layout), shot, film, colours, supplies);
+  if (shot.picture) {
+    const look = flat ? { x: 0.5, y: 0.5, zoom: 1, turn: 0 } : lookAt(shot.camera, film.look.energy, progress, layout);
+    paintPicture(c, layout, look, shot, film, colours, supplies);
+    if (!flat) paintPointer(c, layout, look, shot, film.look.frame, colours, progress);
+  }
   paintText(c, layout, shot.style, shot.picture !== null && shot.place === "Over", colours, supplies.faces, flat ? 60 : headlineTime(film, index, elapsed));
   paintBrand(c, frame, film.look.brand, colours, supplies.faces);
 }

@@ -9,7 +9,7 @@ const picture = file("a picture", "one.png", "image/png");
 const music = file("some music", "beat.mp3", "audio/mpeg");
 const files: Record<string, File> = { p1: picture, s1: music };
 const own: Film = {
-  ...filmOf([shotOf({ id: "p1", name: "one.png", tall: false }, 0), { ...shotOf({ id: "p1", name: "one.png", tall: false }, 1), text: "Überschrift 🎞️", camera: { move: "Aimed", from: { x: 0.5, y: 0.5, zoom: 1 }, to: { x: 0.2, y: 0.7, zoom: 3 }, part: [0, 0.4] }, backdrop: "#12abcd", enter: "Wipe" }], false),
+  ...filmOf([shotOf({ id: "p1", name: "one.png", tall: false }, 0), { ...shotOf({ id: "p1", name: "one.png", tall: false }, 1), text: "Überschrift 🎞️", camera: { move: "Aimed", from: { x: 0.5, y: 0.5, zoom: 1 }, to: { x: 0.2, y: 0.7, zoom: 3 }, spot: { x: 0.12, y: 0.8 }, pointer: true, part: [0, 0.4] }, backdrop: "#12abcd", enter: "Wipe" }], false),
   title: "もの",
   sound: { media: "s1", name: "beat.mp3", volume: 55, start: 1.25, fade: false },
 };

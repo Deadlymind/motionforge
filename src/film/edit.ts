@@ -1,7 +1,8 @@
 // Edits to a film as a whole. Everything about the timing of the shots is in
 // schedule.ts.
+import { asAimed, rest } from "./camera";
 import { mostShots } from "./schedule";
-import { type Camera, type Film, type Look, newId, type Shot, type Sound } from "./types";
+import { type Aimed, type Camera, type Film, type Look, newId, type Shot, type Sound } from "./types";
 
 export const changeShot = (film: Film, index: number, change: Partial<Shot>): Film => ({ ...film, shots: film.shots.map((shot, at) => (at === index ? { ...shot, ...change } : shot)) });
 export const changeLook = (film: Film, change: Partial<Look>): Film => ({ ...film, look: { ...film.look, ...change } });
@@ -22,6 +23,15 @@ export function changeText(film: Film, index: number, change: Partial<Pick<Shot,
   const [from, to] = whole ? runOf(film.shots, index) : [index, index];
   const next = "text" in change ? { ...change, textKey: undefined } : change;
   return { ...film, shots: film.shots.map((shot, at) => (at >= from && at <= to ? { ...shot, ...next } : shot)) };
+}
+
+/** How close the camera goes when nobody has said it yet. */
+const usualZoom = 2.2;
+/** The camera of a shot, ready to be aimed. Once a film has a pointer, it turns up in the next shots as well. */
+export function aimedCamera(film: Film, { camera }: Shot): Aimed {
+  if (camera.move === "Aimed") return asAimed(camera, film.look.energy);
+  const pointer = film.shots.some((shot) => shot.camera.move === "Aimed" && shot.camera.pointer);
+  return { move: "Aimed", from: rest, to: { ...rest, zoom: usualZoom }, ...(pointer ? { pointer } : {}) };
 }
 
 export type Found = { id: string; name: string; tall: boolean };

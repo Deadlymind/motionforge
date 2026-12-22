@@ -4,22 +4,30 @@
 import { useEffect, useRef, useState } from "react";
 import { ratioOf } from "@/film/layout";
 import { type PaintOptions, paintFilm, type Supplies } from "@/film/paint";
-import type { Film } from "@/film/types";
+import type { Film, Format } from "@/film/types";
 import { later } from "@/player/Strip";
+
+/** How high the choices are: three wide ones share a row, and the others are about as large as that. */
+const heights: Record<Format, number> = { "16:9": 58, "1:1": 84, "4:5": 98, "9:16": 116 };
+export const heightOf = (format: Format): number => heights[format];
+/** The width of a small frame, or nothing for a wide one, which fills its column. */
+export const widthOf = (format: Format, height = heights[format]): number | undefined => (ratioOf(format) < 1.2 ? Math.round(height * ratioOf(format)) : undefined);
 
 type Props = {
   film: Film;
   /** The moment to show at rest. */
   time: number;
   supplies: Supplies | null;
-  height: number;
+  height?: number;
+  /** It has its own width, also when it is a wide one. */
+  fixed?: boolean;
   /** While the choice is pointed at, this stretch of the film runs in it. */
   runs?: readonly [from: number, to: number];
   /** At rest, show the picture without the camera. */
   flat?: boolean;
 };
 
-export function Mini({ film, time, supplies, height, runs, flat = false }: Props) {
+export function Mini({ film, time, supplies, height = heightOf(film.format), fixed = false, runs, flat = false }: Props) {
   const place = useRef<HTMLCanvasElement>(null);
   const [running, setRunning] = useState(false);
   const width = Math.round(height * ratioOf(film.format));
@@ -54,7 +62,7 @@ export function Mini({ film, time, supplies, height, runs, flat = false }: Props
     <canvas
       ref={place}
       className="mini"
-      style={{ aspectRatio: `${width} / ${height}` }}
+      style={{ aspectRatio: `${width} / ${height}`, width: fixed ? width : widthOf(film.format, height) }}
       onPointerEnter={(event) => {
         if (runs && event.pointerType === "mouse" && !matchMedia("(prefers-reduced-motion: reduce)").matches) setRunning(true);
       }}

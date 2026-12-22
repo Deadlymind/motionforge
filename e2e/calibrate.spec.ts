@@ -31,7 +31,7 @@ test("estimates against files", async ({ page }) => {
   writeFileSync("e2e/.report/estimates.txt", lines.join("\n"));
 });
 
-test("first pictures of the home page", async ({ page }) => {
+test("what the home page shows first", async ({ page }) => {
   await page.setViewportSize({ width: 2000, height: 1240 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
@@ -50,4 +50,36 @@ test("first pictures of the home page", async ({ page }) => {
     if (!picture) throw new Error(`no ${name}`);
     writeFileSync(`e2e/.shots/first-${name}-${picture.width}x${picture.height}.webp`, Buffer.from(picture.data.split(",")[1], "base64"));
   });
+});
+
+test("a row of frames for the social card", async ({ page }) => {
+  await page.setViewportSize({ width: 1200, height: 900 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await page.evaluate(() => document.fonts.ready);
+  await page.waitForTimeout(1500);
+  const { data, size } = await page.evaluate(() => {
+    const lane = document.querySelector(".bay .tl-lane")?.getBoundingClientRect() ?? new DOMRect();
+    const strips = [...document.querySelectorAll<HTMLCanvasElement>(".bay .tl-clips canvas")];
+    const height = strips[0].getBoundingClientRect().height;
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(lane.width * 1.5);
+    canvas.height = Math.round(height * 1.5);
+    const c = canvas.getContext("2d");
+    for (const strip of strips) {
+      const box = strip.getBoundingClientRect();
+      c?.drawImage(strip, (box.x - lane.x) * 1.5, 0, box.width * 1.5, height * 1.5);
+    }
+    return { data: canvas.toDataURL("image/webp", 0.8), size: `${canvas.width}x${canvas.height}` };
+  });
+  writeFileSync(`e2e/.shots/first-strip-${size}.webp`, Buffer.from(data.split(",")[1], "base64"));
+});
+
+test("a page that does not exist", async ({ page }) => {
+  await page.goto("/nowhere/");
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: "e2e/.shots/missing.jpg", type: "jpeg", quality: 80 });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: "e2e/.shots/missing-phone.jpg", type: "jpeg", quality: 80 });
 });

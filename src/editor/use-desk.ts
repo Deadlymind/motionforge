@@ -1,11 +1,10 @@
 "use client";
 // The film under the playhead and everything that can be done to it.
 import { useCallback } from "react";
-import { asAimed, rest } from "@/film/camera";
-import { changeShot, filmOf, insertShots, titleCard } from "@/film/edit";
+import { aimedCamera, changeShot, filmOf, insertShots, titleCard } from "@/film/edit";
 import { showpiece } from "@/film/paint";
 import { isSample, sampleFilm } from "@/film/sample";
-import { duplicate, everyBeats, fitToBeats, lengthOf, remove, reorder, splitAt, startsOf } from "@/film/schedule";
+import { duplicate, everyBeats, fitToBeats, lengthOf, nearest, remove, reorder, setLength, shortest, splitAt, startsOf } from "@/film/schedule";
 import type { Film } from "@/film/types";
 import { plural, t } from "@/i18n";
 import { toast } from "@/kit";
@@ -82,8 +81,7 @@ export function useDesk({ filing, files, soundtrack, player, shown, index, suppl
     aim: () => {
       if (!shot.picture) return;
       player.pause();
-      if (shot.camera.move !== "Aimed") edit((now) => changeShot(now, index, { camera: { move: "Aimed", from: rest, to: { ...rest, zoom: 2.2 } } }));
-      else if (shot.camera.part) edit((now) => changeShot(now, index, { camera: asAimed(shot.camera, now.look.energy) }));
+      if (shot.camera.move !== "Aimed" || shot.camera.part) edit((now) => changeShot(now, index, { camera: aimedCamera(now, now.shots[index]) }));
       setAiming(shot.id);
     },
     split: () => {
@@ -94,6 +92,17 @@ export function useDesk({ filing, files, soundtrack, player, shown, index, suppl
       }
       attempt({ ...film, shots: halves.shots }, "done");
       announce(t("Shot {number} was split in two.", { number: halves.index }));
+    },
+    endHere: () => {
+      const start = startsOf(film.shots)[index];
+      // Nobody hits a key right on the beat, so the beat next to it is meant.
+      const end = (snap && player.playing && nearest(beats, player.time, 0.14)) || player.time;
+      if (end - start < shortest) {
+        if (!player.playing) toast.error(t("The shot would be too short."), { id: "split", description: t("Move the playhead further away from the edge of the shot.") });
+        return;
+      }
+      attempt({ ...film, shots: setLength(film.shots, index, end - start) }, "done");
+      announce(t("Shot {number} ends here.", { number: index + 1 }));
     },
     duplicate: () => setShots(duplicate(film.shots, index), index + 1, t("Shot {number} was duplicated.", { number: index + 1 })),
     remove: () => {
@@ -117,6 +126,12 @@ export function useDesk({ filing, files, soundtrack, player, shown, index, suppl
       write();
     },
     useBuiltIn: () => edit((now) => ({ ...now, sound: { media: null, name: "", volume: 70, start: 0, fade: true } })),
+    removeSound: () => {
+      edit((now) => ({ ...now, sound: null }));
+      // What they say is about music that is gone.
+      toast.dismiss("music");
+      toast.dismiss("beat");
+    },
     startNew: () => {
       attempt({ ...filmOf([titleCard("")], false), format: film.format }, "done");
       player.seek(0);

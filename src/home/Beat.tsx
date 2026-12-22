@@ -113,14 +113,14 @@ export function Beat({ song, supplies, onPlay }: { song: SongFacts; supplies: Su
       <div className="beat-words">
         <h2 id="beat-title">Hear where to cut</h2>
         <p>Twelve shots, first as they came, then on the beat. The beats are found in the sound itself, so it works with your music too.</p>
-        <div className="beat-switch" role="group" aria-label={t("Where the cuts are")}>
+        <fieldset className="beat-switch" aria-label={t("Where the cuts are")}>
           <button type="button" className="key" aria-pressed={!fitted} onClick={() => setFitted(false)}>
             As they came
           </button>
           <button type="button" className="key" aria-pressed={fitted} onClick={() => setFitted(true)}>
             On the beat
           </button>
-        </div>
+        </fieldset>
         <div className="beat-actions">
           <button type="button" className="key dark-key" onClick={() => void toggle()}>
             {playing ? <Pause size={19} fill="currentColor" strokeWidth={0} aria-hidden="true" /> : <Play size={19} fill="currentColor" strokeWidth={0} aria-hidden="true" />}

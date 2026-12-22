@@ -25,7 +25,7 @@ const change = (name: Transition, first: number, second: number, one: Film["look
 });
 
 const cameras: Move[] = [
-  camera("Aim", 2, "Rose", { move: "Aimed", from: { x: 0.5, y: 0.5, zoom: 1 }, to: { x: 0.3, y: 0.66, zoom: 2.4 } }),
+  camera("Aim", 2, "Rose", { move: "Aimed", from: { x: 0.5, y: 0.5, zoom: 1 }, to: { x: 0.3, y: 0.66, zoom: 2.4 }, pointer: true }),
   camera("Push in", 0, "Teal", { move: "Push in" }),
   camera("Pull back", 3, "Straw", { move: "Pull back" }),
   camera("Pan right", 1, "Tangerine", { move: "Pan right" }),
