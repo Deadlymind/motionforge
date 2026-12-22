@@ -45,7 +45,9 @@ export const Strip = memo(function Strip({ shot, look, format, supplies, width, 
       canvas.width = size.width;
       canvas.height = size.height;
     }
-    const film: Film = { title: "", format, look: { ...look, brand: "" }, sound: null, shots: [shot] };
+    // The headline has a track of its own. A title card has nothing else to show.
+    const bare: Shot = shot.picture ? { ...shot, text: "", textKey: undefined } : shot;
+    const film: Film = { title: "", format, look: { ...look, brand: "" }, sound: null, shots: [bare] };
     const small: Supplies = { ...supplies, picture: supplies.small ?? supplies.picture };
     const wide = portion * 12;
     const stops = Array.from({ length: cells }, (_, index) =>
@@ -66,5 +68,5 @@ export const Strip = memo(function Strip({ shot, look, format, supplies, width, 
     };
   }, [shot, look, format, supplies, cells, cell, drawn, height, portion]);
 
-  return <canvas ref={place} className="tl-strip" style={{ width: drawn, height }} aria-hidden="true" />;
+  return <canvas ref={place} className="tl-strip" style={{ width: drawn, height }} />;
 });

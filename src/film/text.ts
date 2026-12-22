@@ -113,6 +113,9 @@ export function leadingOf(style: TextStyle, text: string): number {
   return joinedScripts.test(text) ? 1.25 : 1.12;
 }
 
+/** How far letters hang below the line, in units of the font size. */
+export const depthOf = (text: string): number => (tallScripts.test(text) ? 0.36 : joinedScripts.test(text) ? 0.12 : 0.2);
+
 export function fitText(text: string, style: TextStyle, room: Room, ruler: Ruler): Lines | null {
   const paragraphs = text
     .split("\n")
@@ -129,11 +132,19 @@ export function fitText(text: string, style: TextStyle, room: Room, ruler: Ruler
     const size = Math.min(room.size, room.width / ruler.width(line));
     if (size >= room.size * room.single) return set([line], size);
   }
-  for (let size = room.size; size > room.small; size *= 0.96) {
+  // The largest size wins, unless a little less of it saves a line.
+  let best: { lines: string[]; size: number } | null = null;
+  let most = 0;
+  for (let size = room.size; size > room.small && size > most; size *= 0.96) {
     const width = room.width / size;
     const lines = fill(paragraphs, width, ruler, false);
-    if (lines.length <= room.lines && tall(lines.length, size) <= room.height && widest(lines, ruler) <= width) return set(balance(paragraphs, lines, width, ruler), size);
+    if (lines.length > room.lines || tall(lines.length, size) > room.height || widest(lines, ruler) > width) continue;
+    const worth = size * (1 - 0.07 * (lines.length - 1));
+    if (worth <= most) continue;
+    most = worth;
+    best = { lines, size };
   }
+  if (best) return set(balance(paragraphs, best.lines, room.width / best.size, ruler), best.size);
   return set(fill(paragraphs, room.width / room.small, ruler, true).slice(0, Math.max(1, room.lines + 2)), room.small);
 }
 

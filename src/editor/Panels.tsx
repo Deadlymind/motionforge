@@ -1,7 +1,7 @@
 "use client";
 // The five panels of the editor: words, camera, shot, film and sound. What can
 // be chosen is shown on the visitor's own shot.
-import { ArrowLeftRight, Crosshair, Drum, FilePlus2, FileUp, Film as FilmIcon, FolderOpen, ImagePlus, Music, RotateCcw, Save, Trash2, Type } from "lucide-react";
+import { ArrowLeftRight, ChevronLeft, ChevronRight, Crosshair, Drum, FilePlus2, FileUp, Film as FilmIcon, FolderOpen, ImagePlus, Music, RotateCcw, Save, Trash2, Type } from "lucide-react";
 import { type RefObject, useMemo } from "react";
 import { coloursOf } from "@/film/backdrop";
 import { asAimed, closest, keepOn } from "@/film/camera";
@@ -43,7 +43,7 @@ export function TextPanel({ desk, field, only, setOnly }: Props & { field: RefOb
           ref={field}
           id="headline"
           className="field"
-          rows={3}
+          rows={2}
           value={shot.text}
           maxLength={longestText}
           placeholder={t("Add a headline")}
@@ -182,7 +182,7 @@ export function ShotPanel({ desk }: Props) {
         <Slider label={t("Length")} value={shot.seconds} min={shortest} max={longest} reach={8} step={0.1} unit="s" onChange={(value) => edit((one) => ({ ...one, shots: setLength(one.shots, index, value) }), `length-${shot.id}`)} />
         {beats.length > 1 ? (
           <div className="row">
-            <button type="button" className="key" onClick={() => byBeat(-1)} disabled={inShot.length < 2}>
+            <button type="button" className="key" onClick={() => byBeat(-1)} disabled={inShot.length < 2} title={inShot.length < 2 ? t("The shot cannot be shorter than one beat.") : undefined}>
               {t("One beat less")}
             </button>
             <button type="button" className="key" onClick={() => byBeat(1)}>
@@ -191,6 +191,20 @@ export function ShotPanel({ desk }: Props) {
             <p className="hint">{plural(inShot.length, "{count} beat", "{count} beats")}</p>
           </div>
         ) : null}
+      </div>
+      <div className="group">
+        <h3>{t("Order")}</h3>
+        <div className="row">
+          <button type="button" className="key" onClick={() => desk.move(-1)} disabled={index === 0} title={index === 0 ? t("This is the first shot.") : undefined}>
+            <ChevronLeft size={18} aria-hidden="true" />
+            {t("Move left")}
+          </button>
+          <button type="button" className="key" onClick={() => desk.move(1)} disabled={index === film.shots.length - 1} title={index === film.shots.length - 1 ? t("This is the last shot.") : undefined}>
+            {t("Move right")}
+            <ChevronRight size={18} aria-hidden="true" />
+          </button>
+          <p className="hint">{t("Shot {number}", { number: `${index + 1} / ${film.shots.length}` })}</p>
+        </div>
       </div>
       {before ? (
         <Choice

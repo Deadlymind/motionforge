@@ -11,7 +11,7 @@ const items: [question: string, answer: string][] = [
   ["Why is there no sound in some players?", "MP4 files usually carry sound as AAC. Some browsers, for example Chrome on Linux, can only make Opus. Most players open that, QuickTime does not. The export window tells you before you start."],
   ["How are the beats found?", "The music is cut into short slices. Where many frequencies get louder at the same time, something was struck. From those moments follow the tempo and then the beats. Music with drums works best. In free or very quiet music there may be no steady beat, and then the editor says so."],
   ["Can I use the built-in music in my videos?", "Yes. MotionForge makes it by itself, note by note, so nobody else has to be asked."],
-  ["Can I save a cover image?", "Yes. Stop at the frame you like, open the export window and choose “Save this frame as a PNG”."],
+  ["Can I save a cover image?", "Yes. Stop at the frame you like, open the export window and choose “Save frame as PNG”."],
   ["Can I open projects from the first version?", "Yes. Pictures, headlines, music and times are kept. The film gets the new typeface."],
   ["What does it cost?", "Nothing, and there is no account. The source is open."],
 ];

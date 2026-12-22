@@ -1,7 +1,7 @@
 // Draws one moment of a film. The preview, the thumbnails and the exported
 // video all come through here, so what you see is what you get.
 import { type Colours, coloursOf, type Context, paintBackdrop } from "./backdrop";
-import { centre, type Look as CameraLook, lookAt } from "./camera";
+import { centre, intrusion, type Look as CameraLook, lookAt } from "./camera";
 import { footageSize, paintFootage, type Words } from "./footage";
 import { frameSize, type Layout, layoutOf, plateAir } from "./layout";
 import { forgetWidths, rulerFor, setAt, setFont, type Typefaces } from "./lettering";
@@ -114,9 +114,12 @@ function paintPicture(c: Context, layout: Layout, look: CameraLook, shot: Shot, 
   const middle = centre(layout, look.zoom);
   c.save();
   // A close camera fills its side of the frame, never the place of the headline.
-  c.beginPath();
-  c.rect(stage.x, stage.y, stage.width, stage.height);
-  if (look.zoom > 1.2) c.clip();
+  const over = intrusion(layout, middle, look);
+  if (Math.abs(over.x) > 0.5 || Math.abs(over.y) > 0.5) {
+    c.beginPath();
+    c.rect(stage.x, stage.y, stage.width, stage.height);
+    c.clip();
+  }
   c.translate(middle.x, middle.y);
   c.rotate(look.turn);
   c.scale(look.zoom, look.zoom);
@@ -242,7 +245,7 @@ function paintShot(c: Context, ratio: number, film: Film, index: number, elapsed
   const colours = coloursOf(backdrop);
   const layout = layoutFor(c, film, shot, ratio, supplies);
   paintBackdrop(c, frame.width, frame.height, backdrop, progress, elapsed);
-  if (shot.picture) paintPicture(c, layout, flat ? { x: 0.5, y: 0.5, zoom: 1, turn: 0 } : lookAt(shot.camera, film.look.energy, progress), shot, film, colours, supplies);
+  if (shot.picture) paintPicture(c, layout, flat ? { x: 0.5, y: 0.5, zoom: 1, turn: 0 } : lookAt(shot.camera, film.look.energy, progress, layout), shot, film, colours, supplies);
   paintText(c, layout, shot.style, shot.picture !== null && shot.place === "Over", colours, supplies.faces, flat ? 60 : headlineTime(film, index, elapsed));
   paintBrand(c, frame, film.look.brand, colours, supplies.faces);
 }

@@ -229,7 +229,7 @@ test.describe("the editor", () => {
     await page.getByRole("tab", { name: "Camera" }).click();
     const stage = await page.locator(".stage-frame").boundingBox();
     if (!stage) throw new Error("no stage");
-    await page.mouse.click(stage.x + stage.width * 0.36, stage.y + stage.height * 0.62);
+    await page.mouse.click(stage.x + stage.width * 0.48, stage.y + stage.height * 0.62);
     const end = page.getByRole("slider", { name: "End of the camera move" });
     await expect(end).toBeVisible();
     await expect(page.getByRole("slider", { name: "Start of the camera move" })).toHaveAttribute("aria-valuenow", "1");
@@ -239,7 +239,7 @@ test.describe("the editor", () => {
     const at = async () => (await end.boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 };
     const first = await at();
     // The frame is around the point that was clicked.
-    expect(Math.abs(first.x + first.width / 2 - (stage.x + stage.width * 0.36))).toBeLessThan(12);
+    expect(Math.abs(first.x + first.width / 2 - (stage.x + stage.width * 0.48))).toBeLessThan(12);
     await page.mouse.move(first.x + first.width / 2, first.y + first.height / 2);
     await page.mouse.down();
     await page.mouse.move(first.x + first.width / 2 + 90, first.y + first.height / 2 + 10, { steps: 5 });
@@ -311,8 +311,8 @@ test.describe("the editor", () => {
     const dialog = page.getByRole("dialog", { name: "Export video" });
     await expect(dialog).toBeVisible();
     // Every size is tried on this machine and gets its numbers.
-    await expect(dialog.locator(".presets label").first().locator(".preset-cost")).toContainText("about", { timeout: 40_000 });
-    await expect(dialog.locator(".presets label").nth(1).locator(".preset-cost")).toContainText("about");
+    await expect(dialog.locator(".presets label").first().locator(".preset-cost")).toContainText("takes about", { timeout: 40_000 });
+    await expect(dialog.locator(".presets label").nth(1).locator(".preset-cost")).toContainText("takes about");
     const { violations } = await new AxeBuilder({ page }).include(".export").analyze();
     expect(violations.filter(({ impact }) => impact === "serious" || impact === "critical").map(({ id, nodes }) => `${id} ${nodes[0]?.target}`)).toEqual([]);
     await shoot(page, "export");
@@ -348,14 +348,14 @@ test.describe("the editor", () => {
     await page.getByRole("button", { name: "Export video" }).click();
     const dialog = page.getByRole("dialog", { name: "Export video" });
     const frame = page.waitForEvent("download");
-    await dialog.getByRole("button", { name: "Save this frame as a PNG" }).click();
+    await dialog.getByRole("button", { name: "Save frame as PNG" }).click();
     const picture = await bytesOf(await frame);
     expect(picture.subarray(1, 4).toString()).toBe("PNG");
     expect([picture.readUInt32BE(16), picture.readUInt32BE(20)]).toEqual([1920, 1080]);
 
     await dialog.getByRole("radio", { name: "WebM" }).check();
     await dialog.getByRole("radio", { name: /Standard/ }).check();
-    await expect(dialog.locator(".presets label").nth(1).locator(".preset-cost")).toContainText("about", { timeout: 40_000 });
+    await expect(dialog.locator(".presets label").nth(1).locator(".preset-cost")).toContainText("takes about", { timeout: 40_000 });
     await dialog.getByRole("button", { name: "Export video" }).click();
     await dialog.getByRole("button", { name: "Cancel export" }).click();
     await expect(dialog.getByRole("button", { name: "Export video" })).toBeVisible();
@@ -450,7 +450,7 @@ test.describe("on a phone", () => {
     await page.reload();
     await expect(page.locator(".tl-headlines li").first()).toHaveText("Written on a phone");
     await page.getByRole("button", { name: "Export video" }).tap();
-    await expect(page.locator(".presets label").first().locator(".preset-cost")).toContainText("about", { timeout: 40_000 });
+    await expect(page.locator(".presets label").first().locator(".preset-cost")).toContainText("takes about", { timeout: 40_000 });
     await shoot(page, "phone-export");
     expect(problems).toEqual([]);
   });
@@ -484,6 +484,38 @@ test("the pages hold at sizes in between", async ({ page }) => {
       expect(await overflow(page), `${name} at ${width}`).toEqual([]);
       await shoot(page, `${name}-${width}`);
     }
+  }
+});
+
+test("the film holds in every shape", async ({ page }) => {
+  test.setTimeout(120_000);
+  await openEditor(page);
+  const sheet = await page.context().newPage();
+  await sheet.setViewportSize({ width: 1600, height: 1000 });
+  for (const shape of ["16:9", "1:1", "4:5", "9:16"]) {
+    await page.getByRole("tab", { name: "Film" }).click();
+    await page.getByRole("radio", { name: shape }).check();
+    await page.locator("body").press("Home");
+    await settle(page, 300);
+    const frames: string[] = [];
+    for (let step = 0; step < 16; step += 1) {
+      const { picture, colours } = await page.locator(".stage canvas").evaluate((element) => {
+        const canvas = element as HTMLCanvasElement;
+        const { data } = canvas.getContext("2d")?.getImageData(0, 0, canvas.width, canvas.height) ?? { data: [] };
+        const seen = new Set<number>();
+        for (let at = 0; at < data.length; at += 4 * 97) seen.add((data[at] << 16) | (data[at + 1] << 8) | data[at + 2]);
+        return { picture: canvas.toDataURL("image/jpeg", 0.8), colours: seen.size };
+      });
+      // A backdrop, a picture and words: never a plain area.
+      expect(colours, `${shape} at ${step} s`).toBeGreaterThan(4);
+      frames.push(picture);
+      await page.locator("body").press("Shift+ArrowRight");
+      await page.waitForTimeout(60);
+    }
+    const across = { "16:9": 4, "1:1": 6, "4:5": 8, "9:16": 8 }[shape] ?? 4;
+    await sheet.setContent(`<body style="margin:0;display:grid;grid-template-columns:repeat(${across},1fr);gap:6px;background:#777">${frames.map((frame) => `<img src="${frame}" style="width:100%;display:block">`).join("")}</body>`);
+    await sheet.waitForTimeout(200);
+    await shoot(sheet, `film-${shape.replace(":", "x")}`);
   }
 });
 

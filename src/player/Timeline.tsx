@@ -47,13 +47,19 @@ type Props = {
   silence?: ReactNode;
 };
 
+// These are the same in timeline.css.
 /** On a small screen the film moves under a playhead that stands still. */
 const small = "(max-width: 760px)";
-const snapReach = 9;
-/** Pixels for a second on a small screen, as in timeline.css. */
+/** Pixels for a second on a small screen. */
 const closeUp = 92;
-/** The part of a clip below its name, as in timeline.css. */
-const stripHeight = 74;
+/** Room before and after the film, for the grip of the playhead. */
+const margin = 14;
+/** Where the playhead stands still on a small screen, as a share of the width. */
+const stand = 0.28;
+/** The line with the name above the pictures of a clip. */
+const nameHeight = 24;
+
+const snapReach = 9;
 
 type Run = { from: number; to: number; text: string; key?: string };
 /** Shots with the same headline share one block on the headline track. */
@@ -75,19 +81,26 @@ export function Timeline({ player, film, supplies, heard, scale, onScale, measur
   const lane = useRef<HTMLDivElement>(null);
   const head = useRef<HTMLDivElement>(null);
   const [room, setRoom] = useState(0);
+  const [strip, setStrip] = useState(74);
   const [held, setHeld] = useState<number | null>(null);
   const active = useShotIndex(player, shots);
   const starts = useMemo(() => startsOf(shots), [shots]);
   const length = lengthOf(shots);
   const fits = scale === "fit" && held === null;
-  const perSecond = held ?? (scale === "fit" ? (centred ? closeUp : room ? room / length : 80) : scale);
+  const perSecond = held ?? (scale === "fit" ? (centred ? closeUp : room ? (room - 2 * margin) / length : 80) : scale);
+  /** From the edge of the window to the beginning of the film, while nothing is scrolled. */
+  const lead = centred ? room * stand : margin;
 
   useLayoutEffect(() => {
     const element = scroller.current;
     if (!element) return;
-    const watch = new ResizeObserver(([entry]) => setRoom(entry.contentRect.width));
+    const measure = () => {
+      setRoom(element.clientWidth);
+      setStrip(Math.max(20, (element.querySelector(".tl-clips")?.clientHeight ?? 98) - nameHeight));
+    };
+    const watch = new ResizeObserver(measure);
     watch.observe(element);
-    setRoom(element.clientWidth);
+    measure();
     return () => watch.disconnect();
   }, []);
 
@@ -110,12 +123,12 @@ export function Timeline({ player, film, supplies, heard, scale, onScale, measur
   useLayoutEffect(() => {
     const element = scroller.current;
     if (!element || before.current === perSecond) return;
-    const x = player.time * before.current - element.scrollLeft;
+    const x = player.time * before.current + lead - element.scrollLeft;
     const fixed = anchor.current ?? { time: player.time, x: x >= 0 && x <= element.clientWidth ? x : element.clientWidth / 2 };
     before.current = perSecond;
     anchor.current = null;
-    if (!centred) element.scrollLeft = fixed.time * perSecond - fixed.x;
-  }, [perSecond, centred, player]);
+    if (!centred) element.scrollLeft = fixed.time * perSecond + lead - fixed.x;
+  }, [perSecond, centred, lead, player]);
   useEffect(() => {
     const element = scroller.current;
     if (!element) return;
@@ -125,13 +138,34 @@ export function Timeline({ player, film, supplies, heard, scale, onScale, measur
       event.preventDefault();
       zoom.current(Math.exp(-event.deltaY * 0.004), event.clientX);
     };
+    // Two fingers do the same on a touch screen.
+    let apart = 0;
+    const spread = ([one, two]: TouchList): number => Math.abs(one.clientX - two.clientX);
+    const touch = (event: TouchEvent) => {
+      if (event.touches.length !== 2 || !zoom.current) {
+        apart = 0;
+        return;
+      }
+      if (event.cancelable) event.preventDefault();
+      const now = Math.max(24, spread(event.touches));
+      if (apart && Math.abs(now - apart) > 1) zoom.current(now / apart, (event.touches[0].clientX + event.touches[1].clientX) / 2);
+      apart = now;
+    };
     element.addEventListener("wheel", wheel, { passive: false });
-    return () => element.removeEventListener("wheel", wheel);
+    element.addEventListener("touchstart", touch, { passive: false });
+    element.addEventListener("touchmove", touch, { passive: false });
+    element.addEventListener("touchend", touch);
+    return () => {
+      element.removeEventListener("wheel", wheel);
+      element.removeEventListener("touchstart", touch);
+      element.removeEventListener("touchmove", touch);
+      element.removeEventListener("touchend", touch);
+    };
   }, []);
 
   // The playhead, or on a small screen the film below it, follows the clock without rendering anything.
   const placed = useRef(-1);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const follow = () => {
       const element = scroller.current;
       if (!element) return;
@@ -145,8 +179,8 @@ export function Timeline({ player, film, supplies, heard, scale, onScale, measur
       } else {
         if (head.current) head.current.style.transform = `translateX(${x}px)`;
         if (player.playing && element.scrollWidth > element.clientWidth + 2) {
-          const right = element.scrollLeft + element.clientWidth;
-          if (x > right - 40 || x < element.scrollLeft) element.scrollLeft = Math.max(0, x - 60);
+          const inView = x + lead - element.scrollLeft;
+          if (inView > element.clientWidth - 40 || inView < 0) element.scrollLeft = Math.max(0, x - 60);
         }
       }
       if (!player.playing && head.current) {
@@ -159,7 +193,7 @@ export function Timeline({ player, film, supplies, heard, scale, onScale, measur
     return () => {
       for (const stop of stops) stop();
     };
-  }, [player, perSecond, centred]);
+  }, [player, perSecond, centred, lead]);
 
   const free = (time: number, off: boolean): number => (off ? time : (nearest([...(edits?.marks ?? []), player.time], time, snapReach / perSecond) ?? time));
 
@@ -199,7 +233,8 @@ export function Timeline({ player, film, supplies, heard, scale, onScale, measur
   return (
     <div
       className="tl"
-      data-ltr="" data-centred={centred || undefined} data-glide={glide || undefined}
+      data-ltr=""
+      data-glide={glide || undefined}
       onKeyDown={(event) => {
         // On a clip, Enter goes there and Space plays, as everywhere else in the editor.
         if (event.key !== " " || !edits || (event.target as Element).closest(".tl-silence")) return;
@@ -233,11 +268,11 @@ export function Timeline({ player, film, supplies, heard, scale, onScale, measur
           if (skim && event.pointerType === "mouse" && !centred) onSkim?.(false);
         }}
       >
-        <div ref={lane} className="tl-lane" style={{ "--length": length, ...(fits ? undefined : { "--second": `${perSecond}px` }) } as CSSProperties}>
-          <Underlay scroller={scroller} film={film} heard={heard} length={length} perSecond={perSecond} starts={starts} centred={centred} />
+        <div ref={lane} className="tl-lane" data-scaled={!fits || undefined} style={{ "--length": length, ...(fits ? undefined : { "--second": `${perSecond}px` }) } as CSSProperties}>
+          <Underlay scroller={scroller} film={film} heard={heard} length={length} perSecond={perSecond} starts={starts} lead={lead} />
           <div className="tl-ruler" onPointerDown={scrub} />
           <Headlines shots={shots} starts={starts} active={active} perSecond={perSecond} onPick={(index, time) => (edits ? edits.text(index) : player.seek(time))} />
-          <Clips player={player} film={film} supplies={supplies} starts={starts} active={active} perSecond={perSecond} centred={centred} edits={edits} timeAt={timeAt} snap={free} onHold={(holding) => setHeld(holding ? perSecond : null)} />
+          <Clips player={player} film={film} supplies={supplies} starts={starts} active={active} perSecond={perSecond} centred={centred} strip={strip} edits={edits} timeAt={timeAt} snap={free} onHold={(holding) => setHeld(holding ? perSecond : null)} />
           {heard && film.sound ? <SoundLane film={film} heard={heard} perSecond={perSecond} centred={centred} edits={edits} onSeek={(x) => player.seek(timeAt(x))} /> : silence ? <div className="tl-silence">{silence}</div> : null}
           {centred ? null : (
             <div ref={head} className="tl-head" role="slider" tabIndex={0} aria-label={t("Playhead")} aria-valuemin={0} aria-valuemax={length} aria-valuenow={0} aria-valuetext={timecode(0)} onKeyDown={keys}>
@@ -287,14 +322,24 @@ type ClipsProps = {
   active: number;
   perSecond: number;
   centred: boolean;
+  /** Height of the pictures. */
+  strip: number;
   edits?: Edits;
   timeAt: (clientX: number) => number;
   snap: (time: number, off: boolean) => number;
   onHold: (holding: boolean) => void;
 };
 
-function Clips({ player, film, supplies, starts, active, perSecond, centred, edits, timeAt, snap, onHold }: ClipsProps) {
+function Clips({ player, film, supplies, starts, active, perSecond, centred, strip, edits, timeAt, snap, onHold }: ClipsProps) {
   const { shots } = film;
+  const list = useRef<HTMLOListElement>(null);
+  // Only the clip under the playhead can be reached with the Tab key. When the arrow keys move on, the focus goes along.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another clip has come under the playhead
+  useEffect(() => {
+    const focused = document.activeElement;
+    if (player.playing || !focused?.classList.contains("tl-clip") || !list.current?.contains(focused)) return;
+    list.current.querySelector<HTMLElement>("[data-current] > .tl-clip")?.focus({ preventScroll: true });
+  }, [active, player]);
   const [lifted, setLifted] = useState<{ index: number; shift: number; to: number } | null>(null);
   const [trimming, setTrimming] = useState<number | null>(null);
   const moved = useRef(false);
@@ -343,8 +388,10 @@ function Clips({ player, film, supplies, starts, active, perSecond, centred, edi
     onHold(true);
     setTrimming(index);
     let latest: Shot[] | null = null;
-    const offset = timeAt(event.clientX) - (starts[index] + shots[index].seconds);
+    const startX = event.clientX;
+    const offset = timeAt(startX) - (starts[index] + shots[index].seconds);
     const move = (next: PointerEvent) => {
+      if (!latest && Math.abs(next.clientX - startX) < 3) return;
       const time = snap(timeAt(next.clientX) - offset, next.ctrlKey || next.metaKey);
       latest = next.altKey ? moveCut(shots, index, time) : setLength(shots, index, time - starts[index]);
       edits.shots(latest, "trial");
@@ -355,7 +402,9 @@ function Clips({ player, film, supplies, starts, active, perSecond, centred, edi
       element.removeEventListener("pointercancel", end);
       setTrimming(null);
       onHold(false);
-      edits.shots(latest ?? [...shots], "done");
+      if (latest) edits.shots(latest, "done");
+      // A press that moves nothing goes to that moment, like a click on the clip.
+      else player.seek(timeAt(startX));
     };
     element.addEventListener("pointermove", move);
     element.addEventListener("pointerup", end);
@@ -374,7 +423,7 @@ function Clips({ player, film, supplies, starts, active, perSecond, centred, edi
   const inBeats = (index: number): number => beats.filter((beat) => beat >= starts[index] - 0.02 && beat < starts[index] + shots[index].seconds - 0.02).length;
 
   return (
-    <ol className="tl-track tl-clips" aria-label={t("Shots")}>
+    <ol ref={list} className="tl-track tl-clips" aria-label={t("Shots")}>
       {shots.map((shot, index) => {
         const wide = shot.seconds * perSecond;
         const name = pictureName(shot);
@@ -385,8 +434,8 @@ function Clips({ player, film, supplies, starts, active, perSecond, centred, edi
             <button
               type="button"
               className="tl-clip"
+              tabIndex={isActive ? 0 : -1}
               aria-current={isActive ? "true" : undefined}
-              aria-label={`${t("Shot {number}", { number: index + 1 })}, ${shot.text.trim() || name}, ${seconds(shot.seconds)}`}
               onPointerDown={(event) => lift(event, index)}
               onClick={(event) => {
                 if (moved.current) return;
@@ -394,21 +443,24 @@ function Clips({ player, film, supplies, starts, active, perSecond, centred, edi
                 player.seek(event.detail ? timeAt(event.clientX) : starts[index] + shot.seconds / 2);
               }}
             >
+              <span className="unseen">{t("Shot {number}", { number: index + 1 })}, </span>
               <span className="tl-name">
-                {wide > 44 ? (
-                  <span data-user-content="" dir="auto">
-                    {name}
-                  </span>
-                ) : null}
-                {wide > 130 ? <small data-user-content="">{seconds(shot.seconds)}</small> : null}
+                {/* Where there is no room to show them, they can still be heard. */}
+                <span data-user-content="" dir="auto" className={wide > 44 ? undefined : "unseen"}>
+                  {name}
+                </span>
+                <span className="unseen">, </span>
+                <small data-user-content="" className={wide > 130 ? undefined : "unseen"}>
+                  {seconds(shot.seconds)}
+                </small>
               </span>
-              <Strip shot={shot} look={film.look} format={film.format} supplies={supplies} width={wide} height={stripHeight} />
+              <Strip shot={shot} look={film.look} format={film.format} supplies={supplies} width={wide} height={strip} />
             </button>
             {edits && (!centred || isActive) ? (
               // biome-ignore lint/a11y/useSemanticElements: the end of a clip is dragged, a range field could not stand here
               <div
                 role="slider"
-                tabIndex={0}
+                tabIndex={isActive ? 0 : -1}
                 className="tl-edge"
                 data-dragging={trimming === index || undefined}
                 aria-label={t("End of shot {number}", { number: index + 1 })}
@@ -471,7 +523,7 @@ function SoundLane({ film, heard, perSecond, centred, edits, onSeek }: { film: F
   );
 }
 
-type UnderlayProps = { scroller: RefObject<HTMLDivElement | null>; film: Film; heard: Heard | null; length: number; perSecond: number; starts: readonly number[]; centred: boolean };
+type UnderlayProps = { scroller: RefObject<HTMLDivElement | null>; film: Film; heard: Heard | null; length: number; perSecond: number; starts: readonly number[]; lead: number };
 
 /** Ruler, beats and waveform. One canvas that stays in view and draws only the part of the film that is visible. */
 function Underlay(props: UnderlayProps) {
@@ -514,10 +566,10 @@ function Underlay(props: UnderlayProps) {
       page.disconnect();
     };
   }, [scroller]);
-  return <canvas ref={place} className="tl-under" aria-hidden="true" />;
+  return <canvas ref={place} className="tl-under" />;
 }
 
-function drawUnderlay(canvas: HTMLCanvasElement, element: HTMLElement, c: CanvasRenderingContext2D, { film, heard, length, perSecond, starts, centred }: UnderlayProps): void {
+function drawUnderlay(canvas: HTMLCanvasElement, element: HTMLElement, c: CanvasRenderingContext2D, { film, heard, length, perSecond, starts, lead }: UnderlayProps): void {
   const dense = Math.min(window.devicePixelRatio || 1, 2);
   const width = element.clientWidth;
   const height = canvas.clientHeight;
@@ -531,8 +583,8 @@ function drawUnderlay(canvas: HTMLCanvasElement, element: HTMLElement, c: Canvas
   const read = (name: string): string => style.getPropertyValue(name).trim();
   const rulerHeight = Number.parseFloat(read("--tl-ruler"));
   const soundHeight = Number.parseFloat(read("--tl-sound"));
-  // On a small screen the film starts in the middle of the window.
-  const left = element.scrollLeft - (centred ? width / 2 : 0);
+  // The canvas covers the window, the film begins a little further in.
+  const left = element.scrollLeft - lead;
   canvas.style.transform = `translateX(${left}px)`;
   const from = Math.max(0, left / perSecond);
   const to = Math.min(length, (left + width) / perSecond);
@@ -600,7 +652,7 @@ function drawRuler(c: CanvasRenderingContext2D, { rulerHeight, perSecond, length
     c.moveTo(spot, rulerHeight);
     c.lineTo(spot, rulerHeight - (major ? 13 : 5));
     // The last figure needs room before the end of the film.
-    if (major && (length - time) * perSecond > 34) c.fillText(clock(time), spot + 5, rulerHeight - 9);
+    if (major && (length - time) * perSecond > 34) c.fillText(clock(time), spot + 9, rulerHeight - 9);
   }
   c.stroke();
 }

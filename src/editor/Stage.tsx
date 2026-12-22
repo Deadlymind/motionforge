@@ -12,6 +12,7 @@ import { t } from "@/i18n";
 import type { Player } from "@/player/player";
 import { Screen } from "@/player/Screen";
 import type { Phase } from "@/player/Timeline";
+import { useMedia } from "@/player/use-player";
 import { useLocale } from "@/use-locale";
 import { AimFrames } from "./Aim";
 
@@ -44,6 +45,7 @@ export function Stage({ player, film, supplies, index, aiming, onAiming, onCamer
   useLocale();
   const frame = useRef<HTMLDivElement>(null);
   const [over, setOver] = useState<"picture" | "text" | null>(null);
+  const touch = useMedia("(hover: none)");
   const shot = film.shots[index];
   const layout = useLayout(film, index, supplies);
   const energy = film.look.energy;
@@ -56,7 +58,7 @@ export function Stage({ player, film, supplies, index, aiming, onAiming, onCamer
     const words = layout.text?.box;
     if (words && at.x > words.x - 14 && at.x < words.x + words.width + 14 && at.y > words.y - 14 && at.y < words.y + words.height + 14) return { part: "text", point: at };
     if (!shot.picture) return { part: null, point: at };
-    const point = pointAt(layout, aiming ? { ...rest } : lookAt(shot.camera, energy, cue(film.shots, player.time).progress), at);
+    const point = pointAt(layout, aiming ? { ...rest } : lookAt(shot.camera, energy, cue(film.shots, player.time).progress, layout), at);
     const inside = point.x >= 0 && point.x <= 1 && point.y >= 0 && point.y <= 1;
     return { part: inside ? "picture" : null, point };
   };
@@ -103,7 +105,7 @@ export function Stage({ player, film, supplies, index, aiming, onAiming, onCamer
       <div className="stage-foot">
         {aiming ? (
           <>
-            <p>{t("The camera starts at the light frame and stops at the orange one. Drag them, or click another spot.")}</p>
+            <p>{touch ? t("Drag the frames, or tap another spot.") : t("Drag the frames, or click another spot.")}</p>
             <button type="button" className="key" onClick={onPlayShot}>
               <Play size={17} fill="currentColor" strokeWidth={0} aria-hidden="true" />
               {t("Play the move")}
@@ -114,7 +116,15 @@ export function Stage({ player, film, supplies, index, aiming, onAiming, onCamer
             </button>
           </>
         ) : (
-          <p>{shot.picture ? t("Click the picture where the camera should go. Click the headline to change it.") : t("Click the headline to change it.")}</p>
+          <p>
+            {shot.picture
+              ? touch
+                ? t("Tap the picture where the camera should go. Tap the headline to change it.")
+                : t("Click the picture where the camera should go. Click the headline to change it.")
+              : touch
+                ? t("Tap the headline to change it.")
+                : t("Click the headline to change it.")}
+          </p>
         )}
       </div>
     </section>

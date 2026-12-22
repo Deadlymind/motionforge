@@ -55,7 +55,7 @@ export function commandsOf(desk: Desk, player: Player, { playing, history, write
     ]),
     ...of(t("File"), [
       { id: "export", title: t("Export video"), keys: "mod+s", run: openExport },
-      { id: "frame", title: t("Save this frame as a PNG"), run: saveFrame },
+      { id: "frame", title: t("Save frame as PNG"), run: saveFrame },
       { id: "add", title: t("Add screenshots"), keys: "mod+o", run: desk.addPictures },
       { id: "music", title: t("Add music"), run: desk.addSound },
       { id: "project", title: t("Save project"), keys: "mod+shift+s", run: desk.saveProject },

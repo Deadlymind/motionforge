@@ -160,7 +160,8 @@ function overview(pen: Pen): void {
 
   box(pen, 944, 148, 440, 420, yellow);
   line(pen, words.backToday, 980, 214, { size: 38, room: 370 });
-  line(pen, words.three, 976, 474, { size: 330, style: "Poster" });
+  // As tall as the space between the two lines, in whatever typeface.
+  line(pen, words.three, 976, 478, { size: 222 / rulerFor(c, "Poster", words.three, pen.faces).cap, style: "Poster" });
   line(pen, words.notOurs, 980, 536, { size: 21, room: 370 });
   box(pen, 944, 592, 440, 257, "#ffffff");
   umbrella(c, from(pen, 1018), 704, 46, [blue, yellow, navy]);

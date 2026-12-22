@@ -70,9 +70,9 @@ export function Delivery({ onOpen, leaving }: { onOpen: () => void; leaving: boo
               <ul>
                 {reach.map(({ container, width, height, rate, sound }) => (
                   <li key={container}>
-                    <strong translate="no">{container === "mp4" ? "MP4" : "WebM"}</strong>
-                    <span>{t("up to {size} pixels, {rate} frames a second", { size: `${width} × ${height}`, rate })}</span>
-                    <span>{sound === "aac" ? t("sound as AAC") : sound === "opus" ? t("sound as Opus") : t("without sound")}</span>
+                    {sound
+                      ? t("{format} up to {size} pixels at {rate} frames a second, with {sound} sound.", { format: container === "mp4" ? "MP4" : "WebM", size: `${width} × ${height}`, rate, sound: sound === "aac" ? "AAC" : "Opus" })
+                      : t("{format} up to {size} pixels at {rate} frames a second, without sound.", { format: container === "mp4" ? "MP4" : "WebM", size: `${width} × ${height}`, rate })}
                   </li>
                 ))}
               </ul>

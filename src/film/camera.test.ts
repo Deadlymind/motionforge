@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { aimAt, asAimed, closest, ease, frameOf, keepOn, lookAt, pointAt, rest, splitCamera } from "./camera";
+import { aimAt, asAimed, centre, closest, ease, frameOf, intrusion, keepOn, lookAt, pointAt, rest, splitCamera } from "./camera";
 import { type Content, layoutOf, placeIn, ratioOf } from "./layout";
 import type { Ruler } from "./text";
-import { type Camera, formats, textPlaces, textStyles } from "./types";
+import { type Camera, formats, moves, textPlaces, textStyles } from "./types";
 
 /** Every letter is half as wide as it is high. */
 const ruler: Ruler = { width: (text) => text.length * 0.5, cap: 0.72 };
@@ -93,6 +93,34 @@ describe("layout", () => {
               const apart = words.box.x + words.box.width <= box.x + 1 || box.x + box.width <= words.box.x + 1 || words.box.y + words.box.height <= box.y + 1 || box.y + box.height <= words.box.y + 1;
               expect(apart, `apart ${about}`).toBe(true);
             }
+  });
+  it("keeps the headline free while the camera moves", () => {
+    for (const format of formats)
+      for (const place of ["Above", "Below", "Left", "Right"] as const)
+        for (const frame of ["Browser", "Phone"] as const)
+          for (const picture of [1.6, 0.46])
+            for (const move of moves) {
+              const one = layoutOf(ratioOf(format), { ...content, style: "Poster", text: "Happy people", place, frame, picture }, ruler);
+              const words = one.text?.box;
+              if (!words) throw new Error("no words");
+              for (const progress of [0, 0.3, 0.6, 1]) {
+                const look = lookAt({ move }, 100, progress, one);
+                const spot = centre(one, look.zoom);
+                const about = `${format} ${place} ${frame} ${picture} ${move} ${progress}`;
+                const over = intrusion(one, spot, look);
+                expect(Math.abs(over.x) + Math.abs(over.y), about).toBeLessThan(0.5);
+                // The stage ends well before the letters do, also the ones that hang below the line.
+                const { stage } = one;
+                if (stage.y > 0) expect(stage.y, about).toBeGreaterThan(words.y + words.height + (one.text?.size ?? 0) * 0.2);
+                else if (stage.y + stage.height < one.height) expect(stage.y + stage.height, about).toBeLessThan(words.y - 8);
+                else if (stage.x > 0) expect(stage.x, about).toBeGreaterThan(words.x + words.width + 8);
+                else expect(stage.x + stage.width, about).toBeLessThan(words.x - 8);
+              }
+            }
+  });
+  it("sets one figure much larger than a sentence", () => {
+    const size = (text: string) => layoutOf(16 / 9, { ...content, style: "Poster", place: "Left", text }, ruler).text?.size ?? 0;
+    expect(size("3")).toBeGreaterThan(size("Three things") * 2);
   });
   it("puts words above or below where there is no room beside", () => {
     expect(placeIn("Left", ratioOf("9:16"))).toBe("Above");

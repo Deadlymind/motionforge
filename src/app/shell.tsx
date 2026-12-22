@@ -28,22 +28,24 @@ function Header() {
     </a>
   ));
   return (
-    <header className="top">
-      <a href="/" className="top-name" translate="no" aria-current={here === "/" ? "page" : undefined}>
-        <img src="/icon.svg" alt="" width={30} height={30} />
-        {product.name}
-      </a>
-      <nav className="top-pages" aria-label="Pages">
-        {links.slice(0, 3)}
-      </nav>
-      <div className="top-tools">
-        <button type="button" className="icon-button top-menu" aria-label="Menu" aria-haspopup="dialog" onClick={() => menu.current?.showModal()}>
-          <Menu size={22} aria-hidden="true" />
-        </button>
-        <LanguageMenu />
-        <ThemeButton />
-        <LoadoutButton />
-      </div>
+    <>
+      <header className="top">
+        <a href="/" className="top-name" translate="no" aria-current={here === "/" ? "page" : undefined}>
+          <img src="/icon.svg" alt="" width={30} height={30} />
+          {product.name}
+        </a>
+        <nav className="top-pages" aria-label="Pages">
+          {links.slice(0, 3)}
+        </nav>
+        <div className="top-tools">
+          <button type="button" className="icon-button top-menu" aria-label="Menu" aria-haspopup="dialog" onClick={() => menu.current?.showModal()}>
+            <Menu size={22} aria-hidden="true" />
+          </button>
+          <LanguageMenu />
+          <ThemeButton />
+          <LoadoutButton />
+        </div>
+      </header>
       {/* biome-ignore lint/a11y/useKeyWithClickEvents: Escape closes a dialog without any help */}
       <dialog
         ref={menu}
@@ -66,7 +68,7 @@ function Header() {
           {links}
         </nav>
       </dialog>
-    </header>
+    </>
   );
 }
 

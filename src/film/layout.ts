@@ -1,6 +1,6 @@
 // Where the headline and the picture stand in a shot. All sizes are in units of
 // a frame whose short side is 720, whatever the size of the video or preview.
-import { fitText, type Lines, type Room, type Ruler } from "./text";
+import { depthOf, fitText, type Lines, type Room, type Ruler } from "./text";
 import type { Format, Frame, TextPlace, TextStyle } from "./types";
 
 export type Box = { x: number; y: number; width: number; height: number };
@@ -12,6 +12,8 @@ export type Layout = {
   picture: Box;
   /** Height of the browser bar, or thickness of the phone. */
   rim: number;
+  /** The same at the sides and below. Only a phone has something there. */
+  side: number;
   /** What the picture may fill when the camera comes closer. The headline keeps the rest. */
   stage: Box;
 };
@@ -49,10 +51,17 @@ export type Content = {
   frame: Frame;
 };
 
+/** One figure or one short word has the whole column to itself and may shout. */
+function loudness(style: TextStyle, text: string): number {
+  const letters = [...text.trim()].length;
+  if (style !== "Poster" || !letters) return 1;
+  return letters <= 2 ? 2.6 : letters <= 4 ? 1.5 : 1;
+}
+
 export function layoutOf(ratio: number, { text, style, place: wanted, picture, frame }: Content, ruler: Ruler): Layout {
   const { width, height } = frameSize(ratio);
   const pad = 44;
-  const gap = 34;
+  const gap = 40;
   const place = placeIn(wanted, ratio);
   const tall = ratio < 1.2;
   const sizes = largest[style];
@@ -64,15 +73,15 @@ export function layoutOf(ratio: number, { text, style, place: wanted, picture, f
 
   if (picture === null) {
     const side = place === "Left" || place === "Right";
-    const lines = fit({ width: (width - 2 * pad) * (side ? 0.8 : 1) - (label ? 60 : 0), height: height - 2.4 * pad, size: sizes.card * (tall ? 0.94 : 1), lines: tall ? 7 : 5 });
-    if (!lines) return { width, height, text: null, picture: none, rim: 0, stage: whole };
+    const lines = fit({ width: (width - 2 * pad) * (side ? 0.8 : 1) - (label ? 60 : 0), height: height - 2.4 * pad, size: sizes.card * (tall ? 0.94 : 1) * loudness(style, text), lines: tall ? 7 : 5 });
+    if (!lines) return { width, height, text: null, picture: none, rim: 0, side: 0, stage: whole };
     const x = place === "Left" ? pad * 1.3 : place === "Right" ? width - pad * 1.3 - lines.width : (width - lines.width) / 2;
     const y = place === "Above" ? pad * 1.6 : place === "Below" ? height - pad * 1.6 - lines.height : (height - lines.height) / 2;
-    return { width, height, text: { ...lines, box: { x, y, width: lines.width, height: lines.height }, align: side ? "start" : "center" }, picture: none, rim: 0, stage: whole };
+    return { width, height, text: { ...lines, box: { x, y, width: lines.width, height: lines.height }, align: side ? "start" : "center" }, picture: none, rim: 0, side: 0, stage: whole };
   }
 
   /** The largest picture for this room, with its rim, in the middle of it. */
-  const hang = (room: Box): { picture: Box; rim: number } => {
+  const hang = (room: Box): Pick<Layout, "picture" | "rim" | "side"> => {
     const bar = frame === "Browser" ? 0.034 : 0;
     const bezel = frame === "Phone" ? 0.034 : 0;
     // The rim is a share of the longer side of the picture: a bar on top, or a bezel all around.
@@ -83,43 +92,46 @@ export function layoutOf(ratio: number, { text, style, place: wanted, picture, f
     const rim = (bar + bezel) * long * scale;
     const inner = { width: scale, height: scale / picture };
     const outer = scale * down;
-    return { picture: { x: room.x + (room.width - inner.width) / 2, y: room.y + (room.height - outer) / 2 + rim, ...inner }, rim };
+    return { picture: { x: room.x + (room.width - inner.width) / 2, y: room.y + (room.height - outer) / 2 + rim, ...inner }, rim, side: bezel * long * scale };
   };
 
   if (place === "Over" || !text.trim()) {
-    const { picture: box, rim } = hang({ x: pad, y: pad * 0.8, width: width - 2 * pad, height: height - 1.6 * pad });
+    const hung = hang({ x: pad, y: pad * 0.8, width: width - 2 * pad, height: height - 1.6 * pad });
     const lines = fit({ width: (width - 2 * pad) * (tall ? 1 : 0.7) - 60, height: height * 0.3, size: sizes.plate * (tall ? 1.12 : 1), lines: tall ? 4 : 2, single: poster ? undefined : 0.74 });
-    if (!lines) return { width, height, text: null, picture: box, rim, stage: whole };
+    if (!lines) return { width, height, text: null, ...hung, stage: whole };
     const air = lines.size * plateAir.y;
-    return { width, height, text: { ...lines, box: { x: pad + lines.size * plateAir.x, y: height - pad - air - lines.height, width: lines.width, height: lines.height }, align: "start" }, picture: box, rim, stage: whole };
+    return { width, height, text: { ...lines, box: { x: pad + lines.size * plateAir.x, y: height - pad - air - lines.height, width: lines.width, height: lines.height }, align: "start" }, ...hung, stage: whole };
   }
 
   const extra = label ? { x: plateAir.x * 2 * sizes.line, y: plateAir.y } : { x: 0, y: 0 };
   if (place === "Left" || place === "Right") {
     const column = width * (poster ? 0.33 : 0.31);
-    const lines = fit({ width: column - extra.x, height: height - 2.4 * pad, size: sizes.column, lines: 7 });
+    const lines = fit({ width: column - extra.x, height: height - 2.4 * pad, size: sizes.column * loudness(style, text), lines: 7 });
     const left = place === "Left";
     const edge = pad * 1.1 + column + gap;
     const room: Box = { x: left ? edge : pad * 0.8, y: pad, width: width - edge - pad * 0.8, height: height - 2 * pad };
-    const { picture: box, rim } = hang(room);
+    const hung = hang(room);
     const stage: Box = { x: left ? edge - gap / 2 : 0, y: 0, width: width - edge + gap / 2, height };
-    if (!lines) return { width, height, text: null, picture: box, rim, stage };
+    if (!lines) return { width, height, text: null, ...hung, stage };
     const x = (left ? pad * 1.1 : width - pad * 1.1 - column) + extra.x / 2;
-    return { width, height, text: { ...lines, box: { x, y: (height - lines.height) / 2, width: column - extra.x, height: lines.height }, align: "start" }, picture: box, rim, stage };
+    return { width, height, text: { ...lines, box: { x, y: (height - lines.height) / 2, width: column - extra.x, height: lines.height }, align: "start" }, ...hung, stage };
   }
 
   const lines = fit({ width: width - 2 * pad - extra.x, height: height * (tall ? 0.34 : 0.3), size: sizes.line * (tall ? (poster ? 1.35 : 1.15) : 1), lines: tall ? 4 : 2, single: poster ? (tall ? undefined : 0.58) : 0.74 });
   const plate = (lines?.size ?? 0) * extra.y;
   const words = lines ? lines.height + 2 * plate : 0;
-  const { picture: tried, rim: triedRim } = hang({ x: pad, y: 0, width: width - 2 * pad, height: height - 1.9 * pad - words - gap });
-  // Words and picture stand together in the middle of the frame.
-  const block = words + gap + tried.height + triedRim * (frame === "Phone" ? 2 : 1);
-  const top = Math.max(pad, (height - block) * 0.47);
   const above = place === "Above";
-  const { picture: box, rim } = hang({ x: pad, y: above ? top + words + gap : top, width: width - 2 * pad, height: block - words - gap });
-  const line = above ? top + words + gap / 2 : top + block - words - gap / 2;
+  // Letters such as p and y hang below the line. A plate has room for them already.
+  const depth = above && !label && lines ? lines.size * depthOf(text) : 0;
+  const apart = depth + gap;
+  const tried = hang({ x: pad, y: 0, width: width - 2 * pad, height: height - 1.9 * pad - words - apart });
+  // Words and picture stand together in the middle of the frame.
+  const block = words + apart + tried.picture.height + tried.rim + tried.side;
+  const top = Math.max(pad, (height - block) * 0.47);
+  const hung = hang({ x: pad, y: above ? top + words + apart : top, width: width - 2 * pad, height: block - words - apart });
+  const line = above ? top + words + depth + gap * 0.4 : top + block - words - gap * 0.5;
   const stage: Box = above ? { x: 0, y: line, width, height: height - line } : { x: 0, y: 0, width, height: line };
-  if (!lines) return { width, height, text: null, picture: box, rim, stage };
+  if (!lines) return { width, height, text: null, ...hung, stage };
   const y = (above ? top : top + block - words) + plate;
-  return { width, height, text: { ...lines, box: { x: (width - lines.width) / 2, y, width: lines.width, height: lines.height }, align: "center" }, picture: box, rim, stage };
+  return { width, height, text: { ...lines, box: { x: (width - lines.width) / 2, y, width: lines.width, height: lines.height }, align: "center" }, ...hung, stage };
 }

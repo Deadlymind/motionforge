@@ -23,7 +23,7 @@ export function Deck({ desk, player, onZoom, onFit, fits }: Props) {
   const reason = full ? t("A film holds up to {count} shots.", { count: mostShots }) : undefined;
   return (
     <div className="deck">
-      <div className="deck-part">
+      <div className="deck-part deck-transport" data-ltr="">
         <Tool name={t("Previous shot")} icon={<SkipBack size={20} fill="currentColor" aria-hidden="true" />} onClick={() => desk.goTo(index - 1)} disabled={index === 0} />
         <button type="button" className="deck-play" onClick={player.toggle} aria-label={playing ? t("Pause") : t("Play")} title={playing ? t("Pause") : t("Play")}>
           {playing ? <Pause size={24} fill="currentColor" strokeWidth={0} aria-hidden="true" /> : <Play size={24} fill="currentColor" strokeWidth={0} aria-hidden="true" />}
@@ -35,7 +35,7 @@ export function Deck({ desk, player, onZoom, onFit, fits }: Props) {
         <Tool name={t("Add screenshots")} shown icon={<ImagePlus size={19} aria-hidden="true" />} onClick={desk.addPictures} disabled={full} title={reason} />
         <Tool name={t("Add music")} icon={<Music size={19} aria-hidden="true" />} onClick={desk.addSound} />
       </div>
-      <div className="deck-part">
+      <div className="deck-part deck-cut">
         <Tool name={t("Split")} shown icon={<SquareSplitHorizontal size={19} aria-hidden="true" />} onClick={desk.split} disabled={full} title={reason ?? t("Cut the shot in two at the playhead")} />
         <Tool name={t("Duplicate")} shown icon={<CopyPlus size={19} aria-hidden="true" />} onClick={desk.duplicate} disabled={full} title={reason} />
         <Tool name={t("Title card")} shown icon={<Type size={19} aria-hidden="true" />} onClick={desk.addCard} disabled={full} title={reason ?? t("Add a shot with only a headline")} />
@@ -47,10 +47,10 @@ export function Deck({ desk, player, onZoom, onFit, fits }: Props) {
           <Magnet size={19} aria-hidden="true" />
         </button>
       </div>
-      <div className="deck-part deck-scale">
+      <div className="deck-part deck-scale" data-ltr="">
         <Tool name={muted ? t("Turn the sound on") : t("Turn the sound off")} icon={muted ? <VolumeX size={20} aria-hidden="true" /> : <Volume2 size={20} aria-hidden="true" />} onClick={() => player.setMuted(!muted)} />
         <Tool name={t("Zoom the timeline out")} icon={<Minus size={19} aria-hidden="true" />} onClick={() => onZoom(1 / 1.5)} />
-        <Tool name={t("Show the whole film")} icon={<MoveHorizontal size={19} aria-hidden="true" />} onClick={onFit} disabled={fits} />
+        <Tool name={t("Show the whole film")} className="deck-fit" icon={<MoveHorizontal size={19} aria-hidden="true" />} onClick={onFit} disabled={fits} />
         <Tool name={t("Zoom the timeline in")} icon={<Plus size={19} aria-hidden="true" />} onClick={() => onZoom(1.5)} />
       </div>
     </div>
@@ -58,9 +58,9 @@ export function Deck({ desk, player, onZoom, onFit, fits }: Props) {
 }
 
 /** A button with an icon, and its name beside it where there is room. */
-function Tool({ name, icon, onClick, disabled, shown = false, title = name }: { name: string; icon: ReactNode; onClick: () => void; disabled?: boolean; shown?: boolean; title?: string }) {
+function Tool({ name, icon, onClick, disabled, shown = false, title = name, className = "" }: { name: string; icon: ReactNode; onClick: () => void; disabled?: boolean; shown?: boolean; title?: string; className?: string }) {
   return (
-    <button type="button" className={shown ? "tool" : "icon-button"} aria-label={name} title={title} disabled={disabled} onClick={onClick}>
+    <button type="button" className={`${shown ? "tool" : "icon-button"} ${className}`} aria-label={name} title={title} disabled={disabled} onClick={onClick}>
       {icon}
       {shown ? <span>{name}</span> : null}
     </button>

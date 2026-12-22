@@ -5,6 +5,8 @@
   --ground: #dfdfda;
   --panel: #f3f3ef;
   --well: #c6c6bf;
+  /* The ground of a field to type in. */
+  --field: #ffffff;
   --raised: #e2e2dc;
   --raised-more: #d3d3cc;
   --line: #b5b5ad;
@@ -26,6 +28,8 @@
 
   --display: var(--font-display), var(--font-narrow), "Arial Narrow", sans-serif;
   --text: var(--font-text), system-ui, sans-serif;
+  /* Large type is set in a narrow face. Scripts that have none are as wide as they are, so they get a smaller size. */
+  --narrow: 1;
 
   --k-paper: var(--panel);
   --k-ink: var(--ink);
@@ -42,6 +46,7 @@
   --ground: #1d1f23;
   --panel: #282b30;
   --well: #131518;
+  --field: #1d1f23;
   --raised: #363a41;
   --raised-more: #444951;
   --line: #474c54;
@@ -64,7 +69,7 @@
 html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
-  scrollbar-gutter: stable;
+  -webkit-tap-highlight-color: transparent;
 }
 body {
   margin: 0;
@@ -77,6 +82,9 @@ body {
   font-size: 16px;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
+}
+html:is([lang="ar"], [lang="ur"], [lang="hi"], [lang="bn"]) {
+  --narrow: 0.62;
 }
 html[lang="vi"] body {
   /* Instrument Sans has no Vietnamese letters, and half a word in another face looks broken. */
@@ -219,11 +227,8 @@ main {
   padding: 9px 12px;
   border: 1px solid var(--edge);
   border-radius: 3px;
-  background: var(--panel);
+  background: var(--field);
   color: var(--ink);
-}
-.dark .field {
-  background: var(--ground);
 }
 .field::placeholder {
   color: var(--muted);

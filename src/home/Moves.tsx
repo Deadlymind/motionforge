@@ -135,7 +135,7 @@ function MoveStrip({ move, supplies }: { move: Move; supplies: Supplies | null }
       onBlur={() => setRunning(false)}
     >
       <span className="move-name">{move.name}</span>
-      <canvas ref={place} aria-hidden="true" />
+      <canvas ref={place} />
     </button>
   );
 }

@@ -48,6 +48,7 @@ export function useFilm(onOpen: (time: number) => void): Filing {
   useEffect(() => () => library.dispose(), [library]);
 
   const restored = useRef<Film | null>(null);
+  const untouched = useRef<Film | null>(null);
   const sample = isSample(history.value);
   const holds = library.holds(history.value);
   const savedOnce = useRef(false);
@@ -83,6 +84,7 @@ export function useFilm(onOpen: (time: number) => void): Filing {
       const lost = [...(last ? await library.restore(last) : []), ...(parcel ? await library.restore(parcel.film) : [])];
       reset(last ?? sampleFilm());
       if (parcel) set(parcel.film);
+      else untouched.current = last;
       const now = parcel?.film ?? last;
       if (parcel) opening.current(parcel.time);
       setBooted(true);
@@ -117,7 +119,6 @@ export function useFilm(onOpen: (time: number) => void): Filing {
     [set],
   );
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the moment of the last change
-  const changedAt = useMemo(() => Date.now(), [history.value]);
+  const changedAt = useMemo(() => (history.value === untouched.current ? 0 : Date.now()), [history.value]);
   return { library, history, film, attempt, opened: gate.opened, booted, draft, forget, kept: holds && library.keeps, changedAt };
 }

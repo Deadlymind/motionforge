@@ -55,7 +55,6 @@ export function Mini({ film, time, supplies, height, runs, flat = false }: Props
       ref={place}
       className="mini"
       style={{ aspectRatio: `${width} / ${height}` }}
-      aria-hidden="true"
       onPointerEnter={(event) => {
         if (runs && event.pointerType === "mouse" && !matchMedia("(prefers-reduced-motion: reduce)").matches) setRunning(true);
       }}

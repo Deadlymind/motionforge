@@ -3,12 +3,61 @@
 import type { Layout } from "./layout";
 import { type Aim, type Camera, clamp, mix } from "./types";
 
+type Spot = { x: number; y: number };
+
 export const rest: Aim = { x: 0.5, y: 0.5, zoom: 1 };
 export const closest = 6;
 export type Look = Aim & { turn: number };
 
-/** The two ends of a camera move. `turn` is the tilt in radians at both ends. */
-export function endsOf(camera: Camera, energy: number): { from: Look; to: Look } {
+const sine = (t: number): number => 0.5 - 0.5 * Math.cos(Math.PI * t);
+const cubic = (t: number): number => (t < 0.5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2);
+
+/**
+ * How far a picture that is held at this spot of the frame has to move to stay
+ * on its side of the headline. Where its side ends with the frame, it may run
+ * out of it.
+ */
+export function intrusion({ picture, stage, rim, side, width, height }: Layout, spot: Spot, { x, y, zoom, turn }: Look): Spot {
+  const wide = picture.width * zoom;
+  const tall = picture.height * zoom;
+  // A tilted picture needs more room at its corners.
+  const swing = Math.abs(Math.sin(turn)) / 2;
+  const along = (low: number, high: number, start: number, end: number, whole: number): number => (start > 0 ? Math.max(0, start - low) : end < whole ? Math.min(0, end - high) : 0);
+  return {
+    x: along(spot.x - x * wide - side * zoom - swing * tall, spot.x + (1 - x) * wide + side * zoom + swing * tall, stage.x, stage.x + stage.width, width),
+    y: along(spot.y - y * tall - rim * zoom - swing * wide, spot.y + (1 - y) * tall + side * zoom + swing * wide, stage.y, stage.y + stage.height, height),
+  };
+}
+
+/**
+ * Where on screen the point the camera looks at ends up. It leaves the resting
+ * place of the picture for the middle of the stage as the camera comes closer.
+ * At first the picture grows away from the headline; a close camera fills its
+ * side of the frame and is cut off there.
+ */
+export function centre(layout: Layout, zoom: number): Spot {
+  const { picture, stage } = layout;
+  const amount = sine(clamp((zoom - 1) / 0.7));
+  const spot = { x: mix(picture.x + picture.width / 2, stage.x + stage.width / 2, amount), y: mix(picture.y + picture.height / 2, stage.y + stage.height / 2, amount) };
+  const hold = 1 - sine(clamp((zoom - 1.2) / 0.5));
+  if (!hold) return spot;
+  const away = intrusion(layout, spot, { ...rest, zoom, turn: 0 });
+  return { x: spot.x + away.x * hold, y: spot.y + away.y * hold };
+}
+
+/** The two ends of a ready-made move, so that neither covers the headline. */
+function clear(layout: Layout, look: Look): Look {
+  const away = intrusion(layout, centre(layout, look.zoom), look);
+  return { ...look, x: look.x - away.x / (layout.picture.width * look.zoom), y: look.y - away.y / (layout.picture.height * look.zoom) };
+}
+
+/** The two ends of a camera move. `turn` is the tilt in radians at both ends. With a layout, ready-made moves make room for the headline. */
+export function endsOf(camera: Camera, energy: number, layout?: Layout): { from: Look; to: Look } {
+  const ends = plainEnds(camera, energy);
+  return layout?.picture.width && camera.move !== "Aimed" ? { from: clear(layout, ends.from), to: clear(layout, ends.to) } : ends;
+}
+
+function plainEnds(camera: Camera, energy: number): { from: Look; to: Look } {
   const far = energy / 100;
   const still = { ...rest, turn: 0 };
   switch (camera.move) {
@@ -29,9 +78,6 @@ export function endsOf(camera: Camera, energy: number): { from: Look; to: Look }
   }
 }
 
-const sine = (t: number): number => 0.5 - 0.5 * Math.cos(Math.PI * t);
-const cubic = (t: number): number => (t < 0.5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2);
-
 /**
  * Ready-made moves never stand still. An aimed move takes a breath, travels,
  * and leaves the last third of the shot to read what it found.
@@ -47,9 +93,9 @@ export function between(from: Look, to: Look, amount: number): Look {
 }
 
 /** Where the camera looks after this share of the shot, 0 to 1. */
-export function lookAt(camera: Camera, energy: number, progress: number): Look {
+export function lookAt(camera: Camera, energy: number, progress: number, layout?: Layout): Look {
   const [start, end] = camera.part ?? [0, 1];
-  const { from, to } = endsOf(camera, energy);
+  const { from, to } = endsOf(camera, energy, layout);
   return between(from, to, ease(camera, mix(start, end, clamp(progress))));
 }
 
@@ -66,15 +112,6 @@ export function splitCamera(camera: Camera, progress: number): [Camera, Camera] 
 export function asAimed(camera: Camera, energy: number): Extract<Camera, { move: "Aimed" }> {
   const plain = ({ x, y, zoom }: Look): Aim => ({ x, y, zoom });
   return { move: "Aimed", from: plain(lookAt(camera, energy, 0)), to: plain(lookAt(camera, energy, 1)) };
-}
-
-/** Where on screen the point the camera looks at ends up. It leaves the resting place of the picture for the middle of the stage as the camera comes closer. */
-export function centre({ picture, stage }: Layout, zoom: number): { x: number; y: number } {
-  const amount = sine(clamp((zoom - 1) / 0.7));
-  return {
-    x: mix(picture.x + picture.width / 2, stage.x + stage.width / 2, amount),
-    y: mix(picture.y + picture.height / 2, stage.y + stage.height / 2, amount),
-  };
 }
 
 /** The part of the picture that fills the stage, in shares of the picture. It may reach beyond its edges. */

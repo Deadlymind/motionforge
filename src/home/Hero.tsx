@@ -1,5 +1,5 @@
 "use client";
-import { ImagePlus, Pause, Play, Volume2, VolumeX } from "lucide-react";
+import { ImagePlus, Pause, PencilLine, Play, Volume2, VolumeX } from "lucide-react";
 import { type RefObject, useEffect, useId, useState } from "react";
 import { changeText } from "@/film/edit";
 import type { Supplies } from "@/film/paint";
@@ -108,7 +108,10 @@ export function Hero({ place, film, player, supplies, song, onFilm, onToggle, on
         </button>
         <Timecode player={player} length={lengthOf(film.shots)} />
         <div className="bay-headline">
-          <label htmlFor={field}>Headline</label>
+          <label htmlFor={field}>
+            <PencilLine size={18} aria-hidden="true" />
+            <span>Headline</span>
+          </label>
           <input
             id={field}
             type="text"

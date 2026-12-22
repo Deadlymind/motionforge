@@ -101,11 +101,17 @@ export function AimFrames({ layout, camera, stage, onChange, onTap }: Props) {
   };
 
   const { picture } = layout;
+  /** The part of the film a frame covers. A camera that sees more than the film has its frame at the edge of it. */
   const boxOf = (aim: Aim): CSSProperties => {
     const frame = frameOf(layout, aim);
-    const share = (value: number, whole: number): string => `${((100 * value) / whole).toFixed(3)}%`;
-    return { left: share(picture.x + frame.x * picture.width, layout.width), top: share(picture.y + frame.y * picture.height, layout.height), width: share(frame.width * picture.width, layout.width), height: share(frame.height * picture.height, layout.height) };
+    const across = (x: number): number => clamp((picture.x + x * picture.width) / layout.width);
+    const down = (y: number): number => clamp((picture.y + y * picture.height) / layout.height);
+    const share = (value: number): string => `${(100 * value).toFixed(3)}%`;
+    const [left, top] = [across(frame.x), down(frame.y)];
+    return { left: share(left), top: share(top), width: share(across(frame.x + frame.width) - left), height: share(down(frame.y + frame.height) - top) };
   };
+  /** At the very top of the film there is no room for a name above the frame. */
+  const isHigh = (aim: Aim): boolean => (picture.y + frameOf(layout, aim).y * picture.height) / layout.height < 0.05;
   const say = ({ x, y, zoom }: Aim): string => t("{zoom} times, {across} % across, {down} % down", { zoom: decimal(zoom, 1), across: decimal(x * 100, 0), down: decimal(y * 100, 0) });
   const wide = frameOf(layout, camera.to).width > frameOf(layout, camera.from).width;
 
@@ -116,6 +122,7 @@ export function AimFrames({ layout, camera, stage, onChange, onTap }: Props) {
       tabIndex={0}
       className="aim-frame"
       data-end={end}
+      data-high={isHigh(camera[end]) || undefined}
       style={{ ...boxOf(camera[end]), zIndex: (end === "to") === wide ? 1 : 2 }}
       aria-label={end === "from" ? t("Start of the camera move") : t("End of the camera move")}
       aria-description={t("Arrow keys move the frame, plus and minus change how close the camera comes.")}
@@ -133,6 +140,9 @@ export function AimFrames({ layout, camera, stage, onChange, onTap }: Props) {
 
   return (
     <div className="aim" data-ltr="">
+      <div className="aim-shade">
+        <i style={boxOf(camera.to)} />
+      </div>
       {frame("from")}
       {frame("to")}
     </div>

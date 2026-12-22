@@ -1,5 +1,5 @@
 "use client";
-import { ImageDown, Save, X } from "lucide-react";
+import { FileDown, ImageDown, Save, X } from "lucide-react";
 import { type RefObject, useEffect, useState } from "react";
 import type { Supplies } from "@/film/paint";
 import { lengthOf, startsOf } from "@/film/schedule";
@@ -33,10 +33,23 @@ type Props = {
 
 type Found = { able: boolean; estimate: Estimate | null };
 
+/** One figure where the ends are close, both where they are not. */
+function sizeOf({ least, most }: Estimate): string {
+  if (most < least * 1.25) return readableSize((least + most) / 2);
+  const unit = most < 1e6 ? 1e3 : 1e6;
+  const digit = (bytes: number): string => decimal(bytes / unit, bytes < unit ? 1 : 0);
+  return t("{least} to {most}", { least: digit(least), most: `${digit(most)} ${unit === 1e3 ? "KB" : "MB"}` });
+}
+
 /** Twelve seconds, two minutes: nobody needs it finer. */
 function duration(time: number): string {
   if (time < 90) return t("{count} s", { count: decimal(Math.max(1, time < 10 ? Math.round(time) : Math.round(time / 5) * 5), 0) });
   return t("{count} min", { count: decimal(time / 60, time < 600 ? 1 : 0) });
+}
+
+/** The browser puts the focus here when the window opens, so that the arrow keys choose a size and Enter exports. */
+function focusFirst(field: HTMLInputElement | null, wanted: boolean): void {
+  field?.toggleAttribute("autofocus", wanted);
 }
 
 export function ExportDialog({ dialog, open, onClose, film, supplies, library, track, job, onStart, onCancel, onAgain, onFrame, onProject }: Props) {
@@ -120,12 +133,11 @@ export function ExportDialog({ dialog, open, onClose, film, supplies, library, t
             <strong>{t("Saved")}</strong>
             <span data-user-content="">{job.name}</span>
           </p>
-          <p>
-            {t("{size} pixels, {bytes}", { size: `${job.result.width} × ${job.result.height}`, bytes: readableSize(job.result.blob.size) })}
-            {job.result.sound === "opus" && job.result.blob.type === "video/mp4" ? ` ${t("The sound is Opus, because this browser cannot make AAC. QuickTime and older players may stay silent.")}` : ""}
-          </p>
+          <p>{t("{size} pixels, {bytes}, made in {time}.", { size: `${job.result.width} × ${job.result.height}`, bytes: readableSize(job.result.blob.size), time: duration(job.seconds) })}</p>
+          {job.result.sound === "opus" && job.result.blob.type === "video/mp4" ? <p>{t("The sound is Opus, because this browser cannot make AAC. QuickTime and older players may stay silent.")}</p> : null}
           <div className="row">
             <button type="button" className="key" onClick={() => save(job.result.blob, job.name)}>
+              <FileDown size={18} aria-hidden="true" />
               {t("Save it again")}
             </button>
             <button type="button" className="key" onClick={onAgain}>
@@ -140,59 +152,62 @@ export function ExportDialog({ dialog, open, onClose, film, supplies, library, t
             if (supplies && ready) onStart({ film, supplies, library, track: loud ? (track?.buffer ?? null) : null, container, preset, record });
           }}
         >
-          {job.state === "failed" ? (
-            <p className="export-error" role="alert">
-              {t(job.why)}
-            </p>
-          ) : null}
-          <fieldset className="presets">
-            <legend className="unseen">{t("Size")}</legend>
-            {presets.map((one) => {
-              const { width, height } = sizeFor(film.format, one.side);
-              const { able, estimate } = found[one.id] ?? {};
-              const closed = able === false && !record;
-              return (
-                <label key={one.id} data-current={one.id === chosen || undefined} data-closed={closed || undefined}>
-                  <input type="radio" name="preset" value={one.id} checked={one.id === chosen} disabled={closed} onChange={() => setChosen(one.id)} />
-                  <strong>{t(one.title)}</strong>
-                  <span className="preset-use">{closed ? t("This browser cannot make this size.") : t(one.use)}</span>
-                  <span className="preset-size" data-user-content="" data-ltr="">
-                    {width} × {height}, {one.rate} fps
-                  </span>
-                  <span className="preset-cost" data-pending={(!closed && !estimate && !record) || undefined}>
-                    {closed ? "" : record ? t("takes {time}", { time: duration(length) }) : estimate ? t("about {size}, takes {time}", { size: readableSize(estimate.bytes), time: duration(estimate.seconds) }) : t("Trying it out…")}
-                  </span>
-                </label>
-              );
-            })}
-          </fieldset>
-          {record ? (
-            <p className="hint">{t("This browser cannot encode video by itself, so the film is played once and recorded. Keep this tab in front until it is done.")}</p>
-          ) : none ? (
-            <p className="hint">{t("This browser can neither encode nor record video. Save the project and open it in another browser.")}</p>
-          ) : (
-            <div className="export-kind">
-              <fieldset className="choice words">
-                <legend>{t("Format")}</legend>
-                <div className="choice-row">
-                  {(["mp4", "webm"] as const).map((one) => (
-                    <label key={one} data-current={one === container || undefined}>
-                      <input type="radio" name="container" checked={one === container} onChange={() => setContainer(one)} />
-                      <span translate="no">{one === "mp4" ? "MP4" : "WebM"}</span>
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
-              <p className="hint">{container === "mp4" ? (sound === "opus" && loud ? t("MP4 plays almost everywhere. This browser can only add the sound as Opus, which QuickTime does not play.") : t("MP4 plays almost everywhere.")) : t("WebM is made for websites. Phones and slides often want MP4.")}</p>
-            </div>
-          )}
-          <button type="submit" className="key main" disabled={!supplies || !ready}>
-            {t("Export video")}
-          </button>
-          <div className="export-more">
+          <div className="export-body">
+            {job.state === "failed" ? (
+              <p className="export-error" role="alert">
+                {t(job.why)}
+              </p>
+            ) : null}
+            <fieldset className="presets">
+              <legend className="unseen">{t("Size")}</legend>
+              {presets.map((one) => {
+                const { width, height } = sizeFor(film.format, one.side);
+                const { able, estimate } = found[one.id] ?? {};
+                const closed = able === false && !record;
+                return (
+                  <label key={one.id} data-current={one.id === chosen || undefined} data-closed={closed || undefined}>
+                    <input ref={(radio) => focusFirst(radio, one.id === chosen)} type="radio" name="preset" value={one.id} checked={one.id === chosen} disabled={closed} onChange={() => setChosen(one.id)} />
+                    <strong>{t(one.title)}</strong>
+                    <span className="preset-use">{closed ? t("This browser cannot make this size.") : t(one.use)}</span>
+                    <span className="preset-size" data-user-content="" data-ltr="">
+                      {width} × {height}, {one.rate} fps
+                    </span>
+                    <span className="preset-cost" data-pending={(!closed && !estimate && !record) || undefined}>
+                      {closed ? "" : record ? t("takes {time}", { time: duration(length) }) : estimate ? t("{size}, takes about {time}", { size: sizeOf(estimate), time: duration(estimate.seconds) }) : t("Trying it out…")}
+                    </span>
+                  </label>
+                );
+              })}
+            </fieldset>
+            {record ? (
+              <p className="hint">{t("This browser cannot encode video by itself, so the film is played once and recorded. Keep this tab in front until it is done.")}</p>
+            ) : none ? (
+              <p className="hint">{t("This browser can neither encode nor record video. Save the project and open it in another browser.")}</p>
+            ) : (
+              <div className="export-kind">
+                <fieldset className="choice words">
+                  <legend>{t("Format")}</legend>
+                  <div className="choice-row">
+                    {(["mp4", "webm"] as const).map((one) => (
+                      <label key={one} data-current={one === container || undefined}>
+                        <input type="radio" name="container" checked={one === container} onChange={() => setContainer(one)} />
+                        <span translate="no">{one === "mp4" ? "MP4" : "WebM"}</span>
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+                <p className="hint">{container === "mp4" ? (sound === "opus" && loud ? t("MP4 plays almost everywhere. This browser can only add the sound as Opus, which QuickTime does not play.") : t("MP4 plays almost everywhere.")) : t("WebM is made for websites. Phones and slides often want MP4.")}</p>
+              </div>
+            )}
+          </div>
+          {/* Always in sight, however small the window is. */}
+          <div className="export-foot">
+            <button type="submit" className="key main" disabled={!supplies || !ready}>
+              {t("Export video")}
+            </button>
             <button type="button" className="key" onClick={() => onFrame(preset.side)}>
               <ImageDown size={18} aria-hidden="true" />
-              {t("Save this frame as a PNG")}
+              {t("Save frame as PNG")}
             </button>
             <button type="button" className="key" onClick={onProject}>
               <Save size={18} aria-hidden="true" />

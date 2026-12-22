@@ -14,7 +14,7 @@ export type Order = { film: Film; supplies: Supplies; library: Library; track: A
 export type Job =
   | { state: "idle" }
   | { state: "working"; share: number; /** Seconds, once it can be told. */ left: number | null; film: Film }
-  | { state: "done"; name: string; result: Rendered }
+  | { state: "done"; name: string; result: Rendered; /** How long it took. */ seconds: number }
   | { state: "failed"; why: string };
 
 const nameOf = (film: Film, ending: string): string => fileName(film.title || film.shots.find((shot) => shot.text.trim())?.text || "motionforge", ending, "motionforge");
@@ -44,7 +44,7 @@ export function useExport() {
       const result = order.record ? await (await import("./record")).recordFilm({ ...order, signal: control.signal, onProgress }) : await (await import("./render")).renderFilm({ ...order, signal: control.signal, onProgress });
       const name = nameOf(film, result.blob.type.endsWith("webm") ? "webm" : "mp4");
       save(result.blob, name);
-      setJob({ state: "done", name, result });
+      setJob({ state: "done", name, result, seconds: (performance.now() - started) / 1000 });
       if (result.soundMissing) toast.error(t("The video has no sound."), { description: t("This browser cannot encode sound. Chrome, Edge and Safari can.") });
     } catch (error) {
       if (wasStopped(error)) setJob({ state: "idle" });
