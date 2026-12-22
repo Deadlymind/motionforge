@@ -236,8 +236,8 @@ export default function MotionForge() {
     <Studio
       slug="motionforge"
       name="motionforge-film"
-      title="Screenshot film studio"
-      subtitle="Sequence your screens, direct the camera and add a soundtrack."
+      title="Video studio for screenshots"
+      subtitle="Arrange your screenshots, set the camera movement and add a soundtrack."
       film={film}
       view={view}
       seek={seek}
@@ -278,7 +278,7 @@ export default function MotionForge() {
             onClick={() => file.current?.click()}
           >
             <Images size={17} />
-            <span translate="no">{t(draft ? "Import screenshots" : "Add screens")}</span>
+            <span translate="no">{t(draft ? "Import screenshots" : "Add screenshots")}</span>
           </button>
         </>
       }
@@ -363,8 +363,9 @@ export default function MotionForge() {
             </button>
           </div>
           <p className="cut-small" style={{ marginTop: 12 }} translate="no">
-            {draft && t("Your first import replaces these sample screens.") + " "}
-            {t("Paste or drop screenshots to import. Select a shot to edit it. Use the arrows to change its position.")}
+            {t(draft
+              ? "Your first import replaces these sample screens. Paste or drop screenshots to import. Select a shot to edit it. Use the arrows to change its position."
+              : "Paste or drop screenshots to import. Select a shot to edit it. Use the arrows to change its position.")}
           </p>
           <div className="cut-row" style={{ marginTop: 12 }}>
             <input hidden type="file" ref={project} accept=".motionforge" onChange={(e) => {
@@ -374,7 +375,7 @@ export default function MotionForge() {
             <button type="button" className="cut-action" onClick={save}>Save project</button>
             <button type="button" className="cut-action" onClick={() => project.current?.click()}>Open project</button>
           </div>
-          <p className="cut-small">Save before closing. Project files include original images and audio.</p>
+          <p className="cut-small">Save your project before closing the editor. The project file includes the original images and audio.</p>
         </>
       }
       controls={

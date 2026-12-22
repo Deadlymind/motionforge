@@ -172,10 +172,17 @@ html.dark .cut-studio {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  text-transform: uppercase;
-  letter-spacing: 0.045em;
   font: 600 12px/1.35 var(--mono);
   color: var(--muted);
+}
+.cut-studio .cut-badge {
+  text-transform: uppercase;
+  letter-spacing: 0.045em;
+}
+.cut-studio:is(:lang(ar), :lang(ur), :lang(hi), :lang(bn)) :is(.cut-badge, .cut-mono, .cut-slider output) {
+  font-family: "Loadout Script", system-ui, sans-serif;
+  letter-spacing: normal;
+  line-height: 1.6;
 }
 .cut-studio .cut-badge i {
   display: inline-block;
@@ -275,6 +282,7 @@ html.dark .cut-studio {
   letter-spacing: -0.025em;
   margin: 0;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
@@ -361,6 +369,9 @@ html.dark .cut-studio {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(116px, 100%), 1fr));
   gap: 12px;
+}
+.cut-studio:not(:lang(en)) .cut-pair {
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
 }
 .cut-studio .cut-check {
   display: flex;

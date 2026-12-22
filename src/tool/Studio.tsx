@@ -432,7 +432,7 @@ export function Studio({
                   width={w}
                   height={h}
                   translate="no"
-                  aria-label={t("motionforge-film video preview")}
+                  aria-label={t("Video preview")}
                   style={{
                     touchAction: drag ? "none" : "auto",
                     cursor: drag ? "move" : "default",

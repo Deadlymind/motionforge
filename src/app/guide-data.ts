@@ -1,6 +1,6 @@
 export const guide = {
   kind: "Product videos",
-  input: "PNG, JPEG, WebP",
+  input: "PNG, JPEG, WebP, AVIF, GIF, .motionforge, audio files",
   output: "WebM / MP4, PNG, .motionforge",
   steps: [
     "Arrange your screenshots in the order you want viewers to see them.",
