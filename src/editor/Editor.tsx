@@ -2,7 +2,7 @@
 // The editor: the film, the timeline under it, and what can be changed about
 // the shot under the playhead.
 import { Music } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { changeCamera } from "@/film/edit";
 import { explain } from "@/film/media-error";
 import { presented } from "@/film/sample";
@@ -117,6 +117,23 @@ export function Editor({ song }: { song: SongFacts }) {
   };
   const keeping: Keeping = draft.refused || !library.keeps ? "refused" : booted && loose && film === history.value ? "sample" : kept && draft.savedAt !== null && draft.savedAt >= changedAt ? "saved" : "saving";
 
+  // The button may be pressed when the film has changed again since the message came up.
+  const saveLater = useRef(files.saveProject);
+  useEffect(() => {
+    saveLater.current = files.saveProject;
+  });
+  const warn = useCallback(() => {
+    toast.error(t("This browser keeps nothing. Save the project as a file."), { id: "refused", action: { label: t("Save project"), onClick: () => saveLater.current() } });
+  }, []);
+  /** Said once, as soon as there is something to lose. */
+  const warned = useRef(false);
+  const atRisk = keeping === "refused" && !loose;
+  useEffect(() => {
+    if (!atRisk || warned.current) return;
+    warned.current = true;
+    warn();
+  }, [atRisk, warn]);
+
   return (
     <div
       className="editor"
@@ -133,7 +150,7 @@ export function Editor({ song }: { song: SongFacts }) {
       <p className="unseen" role="status">
         {news}
       </p>
-      <Bar desk={desk} history={history} keeping={keeping} percent={job.state === "working" ? Math.floor(job.share * 100) : null} onExport={openExport} />
+      <Bar desk={desk} history={history} keeping={keeping} onWarn={warn} percent={job.state === "working" ? Math.floor(job.share * 100) : null} onExport={openExport} />
       <Stage
         player={player}
         film={shown}

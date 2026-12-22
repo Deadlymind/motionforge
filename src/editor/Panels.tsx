@@ -376,11 +376,13 @@ export function SoundPanel({ desk }: Props) {
             </button>
             <div className="row">
               <span id="every">{t("Beats for every shot")}</span>
-              {counts.map((count) => (
-                <button key={count} type="button" className="key" aria-describedby="every" onClick={() => desk.every(count)}>
-                  {decimal(count)}
-                </button>
-              ))}
+              <div className="row">
+                {counts.map((count) => (
+                  <button key={count} type="button" className="key" aria-describedby="every" onClick={() => desk.every(count)}>
+                    {decimal(count)}
+                  </button>
+                ))}
+              </div>
             </div>
             <Check label={t("Snap cuts to the beat")} checked={desk.snap} onChange={desk.setSnap} />
           </>

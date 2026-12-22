@@ -37,11 +37,11 @@ const headOf = ({ track, sample, time }: Block, start: number): Bytes => {
 
 export function writeWebm({ video, audio }: Reel): Blob {
   const milliseconds = (time: number): number => Math.round(time / 1000);
-  const blocks: Block[] = video.samples.map((sample) => ({ track: 1, sample, time: milliseconds(sample.timestamp) }));
-  if (audio) blocks.push(...audio.samples.map((sample) => ({ track: 2, sample, time: milliseconds(sample.timestamp) })));
+  const blocksOf = (track: number, samples: readonly Sample[]): Block[] => samples.map((sample) => ({ track, sample, time: milliseconds(sample.timestamp) }));
+  const blocks = [...blocksOf(1, video.samples), ...blocksOf(2, audio?.samples ?? [])];
   // Sound first where both fall together, as players like it.
   blocks.sort((a, b) => a.time - b.time || b.track - a.track);
-  const end = Math.max(...video.samples.map((sample) => (sample.timestamp + sample.duration) / 1000));
+  const end = video.samples.reduce((most, sample) => Math.max(most, sample.timestamp + sample.duration), 0) / 1000;
 
   // A cluster begins at a key frame, or after so long that its times would no longer fit.
   const clusters: { start: number; blocks: Block[]; key: boolean }[] = [];

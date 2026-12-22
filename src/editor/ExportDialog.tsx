@@ -111,8 +111,10 @@ export function ExportDialog({ dialog, open, onClose, film, supplies, library, j
       }}
     >
       <div className="export-head">
-        <h2 id="export-title">{t("Export video")}</h2>
-        <p data-user-content="">{t("{length}, {format}", { length: seconds(length), format: film.format })}</p>
+        <div>
+          <h2 id="export-title">{t("Export video")}</h2>
+          <p data-user-content="">{t("{length}, {format}", { length: seconds(length), format: film.format })}</p>
+        </div>
         <button type="button" className="icon-button" aria-label={t("Close")} onClick={() => dialog.current?.close()}>
           <X size={22} aria-hidden="true" />
         </button>

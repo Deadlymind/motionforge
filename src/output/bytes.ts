@@ -31,6 +31,16 @@ export const u64 = (value: number): Bytes => big(value, 8);
 export const i16 = (value: number): Bytes => u16(value & 0xffff);
 export const i32 = (value: number): Bytes => u32(value >>> 0);
 
+/** Many whole numbers of four bytes each. A long film has a hundred thousand of them, too many to hand to a function one by one. */
+export function all32(values: readonly number[]): Bytes {
+  const out = new Uint8Array(values.length * 4);
+  const view = new DataView(out.buffer);
+  values.forEach((value, index) => {
+    view.setUint32(index * 4, value);
+  });
+  return out;
+}
+
 export function bytesOf(source: AllowSharedBufferSource): Bytes {
   const view = ArrayBuffer.isView(source) ? new Uint8Array(source.buffer, source.byteOffset, source.byteLength) : new Uint8Array(source);
   return Uint8Array.from(view);

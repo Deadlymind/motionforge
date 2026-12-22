@@ -18,13 +18,15 @@ type Props = {
   desk: Desk;
   history: { undo: () => void; redo: () => void; canUndo: boolean; canRedo: boolean };
   keeping: Keeping;
+  /** Says once more that nothing is kept. */
+  onWarn: () => void;
   /** How far an export in the background is, in percent. */
   percent: number | null;
   onExport: () => void;
 };
 
 /** The line above the film: its title, what is kept, and the way in and out. */
-export function Bar({ desk, history, keeping, percent, onExport }: Props) {
+export function Bar({ desk, history, keeping, onWarn, percent, onExport }: Props) {
   const words: Record<Keeping, string> = {
     sample: t("Sample film"),
     saving: t("Saving…"),
@@ -52,10 +54,15 @@ export function Bar({ desk, history, keeping, percent, onExport }: Props) {
       <button type="button" className="icon-button" aria-label={t("Redo")} title={history.canRedo ? t("Redo") : t("There is nothing to redo.")} disabled={!history.canRedo} onClick={history.redo}>
         <Redo2 size={20} aria-hidden="true" />
       </button>
-      <p className="bar-state" data-state={keeping}>
+      <p className="bar-state" data-state={keeping} title={words[keeping]}>
         {icons[keeping]}
         <span>{words[keeping]}</span>
       </p>
+      {keeping === "refused" ? (
+        <button type="button" className="icon-button bar-alert" aria-label={words.refused} title={words.refused} onClick={onWarn}>
+          <CircleAlert size={22} aria-hidden="true" />
+        </button>
+      ) : null}
       <button type="button" className="key bar-add" onClick={desk.addPictures}>
         <ImagePlus size={19} aria-hidden="true" />
         {t("Add screenshots")}

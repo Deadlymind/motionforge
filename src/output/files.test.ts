@@ -86,6 +86,19 @@ describe("MP4", () => {
     sounds.forEach((data, index) => expect(data.every((byte) => byte === 201 + (index % 50))).toBe(true));
   });
 
+  it("has room for the longest film: 40 shots of half a minute, 60 frames a second", async () => {
+    const pictures = 40 * 30 * 60;
+    const sounds = 40 * 30 * 50;
+    const film = reel("avc", "opus");
+    film.video.samples = Array.from({ length: pictures }, (_, index) => sample(index % 200, 1, (index * 1e6) / 60, 1e6 / 60, index % 240 === 0));
+    if (film.audio) film.audio.samples = Array.from({ length: sounds }, (_, index) => sample(7, 1, index * 20_000, 20_000, true));
+    const view = await bytesOf(writeMp4(film));
+    expect(view.getUint32(find(view, "moov/mvhd").body + 16)).toBe(1_200_000);
+    expect(samplesOf(view, 0)).toHaveLength(pictures);
+    expect(samplesOf(view, 1)).toHaveLength(sounds);
+    expect(writeWebm(film).size).toBeGreaterThan(pictures + sounds);
+  }, 30_000);
+
   it("says how long and how large the film is", async () => {
     const view = await bytesOf(writeMp4(reel("avc", "aac")));
     const header = find(view, "moov/mvhd");

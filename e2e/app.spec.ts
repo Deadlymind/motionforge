@@ -599,6 +599,49 @@ test.describe("the editor", () => {
     expect(problems).toEqual([]);
   });
 
+  test("says so when this browser keeps nothing, and offers the file instead", async ({ page }) => {
+    const problems = watch(page);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.addInitScript(() =>
+      Object.defineProperty(window, "indexedDB", {
+        get() {
+          throw new DOMException("The operation is insecure.", "SecurityError");
+        },
+      }),
+    );
+    // A changed film cannot come along from the home page. That is said before it is lost.
+    await page.goto("/");
+    await settle(page);
+    await page.getByLabel("Headline", { exact: true }).fill("Something else");
+    await page.getByRole("link", { name: "Open this film in the editor" }).click();
+    await expect(page.getByText("This browser does not let the film travel to the editor.")).toBeVisible();
+    await page.getByRole("button", { name: "Open the editor" }).click();
+    await page.waitForURL("**/editor/");
+    await expect(page.locator(".editor:not([data-booting])")).toBeVisible();
+    await expect(page.locator(".bar-state")).toHaveText("This browser keeps nothing. Save the project as a file.");
+    // There is nothing to lose yet.
+    const message = page.getByRole("alert").filter({ hasText: "This browser keeps nothing." });
+    await expect(message).toHaveCount(0);
+    await page.getByLabel("Headline", { exact: true }).fill("Only here");
+    await expect(message).toBeVisible();
+    await page.getByLabel("Headline", { exact: true }).fill("Only here, and longer");
+    const saving = page.waitForEvent("download");
+    await message.getByRole("button", { name: "Save project" }).click();
+    const project = await saving;
+    expect(project.suggestedFilename()).toBe("Only here, and longer.motionforge");
+    await expect(message).toHaveCount(0);
+    await page.setViewportSize({ width: 1100, height: 760 });
+    expect(await overflow(page)).toEqual([]);
+    // A phone has no room for the words, so there is a button that says them again.
+    await page.setViewportSize(sizes.phone);
+    await page.locator(".bar").getByRole("button", { name: "This browser keeps nothing. Save the project as a file." }).click();
+    await expect(message).toBeVisible();
+    expect(await overflow(page)).toEqual([]);
+    await settle(page, 300);
+    await shoot(page, "editor-keeps-nothing");
+    expect(problems).toEqual([]);
+  });
+
   test("keeps the files of a film that is open in another tab", async ({ page, context }) => {
     await openEditor(page);
     const chooser = page.waitForEvent("filechooser");
@@ -939,12 +982,14 @@ const textsOf = (page: Page) =>
     }
     return [...found].map((text) => text.replace(/\s+/g, " ").trim()).filter(Boolean);
   });
-/** Texts that need more room than they have, or stand outside of it. */
+/** Texts that need more room than they have, or that stand in a column of single letters. */
 const squeezed = (page: Page) =>
   page.evaluate(() =>
     [...document.querySelectorAll<HTMLElement>("h1, h2, h3, button, label, legend, a, dt, dd, p, summary")]
-      .filter((element) => element.clientWidth > 1 && element.scrollWidth > element.clientWidth + 1 && !element.closest(".tl, .unseen, .deck-tools"))
-      .map((element) => `${element.tagName.toLowerCase()} ${element.innerText.slice(0, 50)}: ${element.scrollWidth} in ${element.clientWidth}`),
+      .filter(({ clientWidth }) => clientWidth > 1)
+      .filter((element) => !element.closest(".tl, .unseen, .deck-tools"))
+      .filter(({ clientWidth, scrollWidth, clientHeight, innerText }) => scrollWidth > clientWidth + 1 || (clientWidth < 60 && clientHeight > 80 && innerText.trim().length > 5))
+      .map(({ tagName, innerText, scrollWidth, clientWidth }) => `${tagName.toLowerCase()} ${innerText.slice(0, 50)}: ${scrollWidth} in ${clientWidth}`),
   );
 
 test("holds with the long words of other languages", async ({ page }) => {

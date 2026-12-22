@@ -42,7 +42,6 @@ export function startSound(context: BaseAudioContext, buffer: AudioBuffer, mix: 
     gain,
     endAt,
     stop: () => {
-      source.onended = null;
       try {
         source.stop();
       } catch {

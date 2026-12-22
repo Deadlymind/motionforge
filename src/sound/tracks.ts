@@ -26,6 +26,7 @@ function ask(order: Order, transfer: Transferable[] = []): Promise<Answer> {
     worker.onerror = () => {
       for (const { reject } of waiting.values()) reject(new Error("The sound worker stopped."));
       waiting.clear();
+      worker?.terminate();
       worker = undefined;
     };
   }

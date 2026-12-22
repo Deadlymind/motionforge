@@ -385,15 +385,18 @@ html:not([lang="en"]) .first {
   padding-inline: 22px;
   font-size: 18px;
 }
+/* The first column is as wide as the longest of its words in this language. */
 .delivery dl {
   display: grid;
-  gap: 2px;
+  grid-template-columns: minmax(calc(8.5rem + var(--margin)), max-content) minmax(0, 1fr);
+  gap: 2px 16px;
 }
 .delivery dl > div {
   display: grid;
-  grid-template-columns: 8.5rem minmax(0, 1fr);
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   align-items: center;
-  gap: 4px 16px;
+  row-gap: 4px;
   padding: 18px var(--margin);
   background: var(--panel);
 }

@@ -32,6 +32,7 @@
   font-family: var(--display);
   font-size: 25px;
   font-weight: 750;
+  text-overflow: ellipsis;
 }
 .bar-title::placeholder {
   color: var(--muted);
@@ -54,6 +55,12 @@
 .bar-state[data-state="refused"] {
   color: var(--bad);
   font-weight: 600;
+}
+/* Stands in for those words where there is no room for them. */
+.bar-alert {
+  display: none;
+  margin-inline: 4px auto;
+  color: var(--bad);
 }
 .bar .key {
   min-height: 52px;
@@ -362,6 +369,10 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+}
+/* What belongs together goes to the next line together. */
+.row > .row {
+  flex-wrap: nowrap;
 }
 .panel .key {
   min-height: 40px;
@@ -752,9 +763,17 @@
 }
 .export-head {
   display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 20px 14px 14px 24px;
+}
+.export-head > div {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   gap: 4px 16px;
-  padding: 20px 14px 14px 24px;
+  min-width: 0;
 }
 .export-head h2 {
   font-size: 44px;
@@ -762,10 +781,6 @@
 .export-head p {
   color: var(--muted);
   font-size: 17px;
-}
-.export-head .icon-button {
-  align-self: flex-start;
-  margin-inline-start: auto;
 }
 .export form {
   display: flex;
@@ -962,7 +977,18 @@
     grid-template-columns: minmax(0, 1fr) 320px;
   }
   .bar-state span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .bar-state[data-state="refused"] {
     display: none;
+  }
+  .bar-alert {
+    display: inline-grid;
   }
 }
 /* No room beside the film: what can be changed comes up from below, and the
@@ -978,11 +1004,11 @@
   .editor[data-sheet] > :is(.deck, .tl) {
     display: none;
   }
-  .bar-state:not([data-state="refused"]) {
+  .bar-state {
     display: none;
   }
-  .bar-state {
-    margin-inline: 4px;
+  .bar-alert {
+    margin-inline: 0 4px;
   }
   .bar-title {
     flex: 1 1 0;
@@ -1131,7 +1157,6 @@
   }
   .export-head h2 {
     font-size: 34px;
-    white-space: nowrap;
   }
   .export-head p {
     font-size: 15px;

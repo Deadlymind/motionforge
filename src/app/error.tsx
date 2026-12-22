@@ -16,7 +16,7 @@ export default function ErrorPage({ retry, reset }: { retry?: () => void; reset?
           <button type="button" className="key main" onClick={() => (retry ?? reset)?.()}>
             Try again
           </button>
-          <button type="button" className="key" onClick={() => void removeKey("editor").finally(() => location.reload())}>
+          <button type="button" className="key" onClick={() => void removeKey("editor").catch(() => undefined).then(() => location.reload())}>
             Forget the kept film
           </button>
         </div>

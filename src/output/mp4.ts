@@ -1,6 +1,6 @@
 // Writes an MP4 file (ISO/IEC 14496-12). The index stands in front of the
 // film, so that a player on the web can start before the whole file is there.
-import { ascii, big, type Bytes, i16, i32, join, u8, u16, u32, u64 } from "./bytes";
+import { all32, ascii, big, type Bytes, i16, i32, join, u8, u16, u32, u64 } from "./bytes";
 import { type AudioTrack, opusPreSkip, type Reel, type Sample, type VideoTrack } from "./tracks";
 
 const box = (type: string, ...parts: Uint8Array[]): Bytes => {
@@ -63,20 +63,20 @@ function audioEntry({ codec, channels, rate, setup, bitrate }: AudioTrack): Byte
 
 function table({ entry, durations, shifts, samples, chunks }: Prepared, large: boolean): Bytes {
   const times = runs(durations);
-  const parts = [full("stsd", 0, 0, u32(1), entry), full("stts", 0, 0, u32(times.length), ...times.flatMap(({ count, value }) => [u32(count), u32(value)]))];
+  const parts = [full("stsd", 0, 0, u32(1), entry), full("stts", 0, 0, u32(times.length), all32(times.flatMap(({ count, value }) => [count, value])))];
   if (shifts.some((shift) => shift !== 0)) {
     const list = runs(shifts);
-    parts.push(full("ctts", 1, 0, u32(list.length), ...list.flatMap(({ count, value }) => [u32(count), i32(value)])));
+    parts.push(full("ctts", 1, 0, u32(list.length), all32(list.flatMap(({ count, value }) => [count, value]))));
   }
   if (samples.some((sample) => !sample.key)) {
     const keys = samples.flatMap((sample, index) => (sample.key ? [index + 1] : []));
-    parts.push(full("stss", 0, 0, u32(keys.length), ...keys.map(u32)));
+    parts.push(full("stss", 0, 0, u32(keys.length), all32(keys)));
   }
   const sizes = chunks.flatMap(({ samples: list }, index) => (index === 0 || list.length !== chunks[index - 1].samples.length ? [[index + 1, list.length]] : []));
   parts.push(
-    full("stsc", 0, 0, u32(sizes.length), ...sizes.flatMap(([first, count]) => [u32(first), u32(count), u32(1)])),
-    full("stsz", 0, 0, u32(0), u32(samples.length), ...samples.map((sample) => u32(sample.size))),
-    large ? full("co64", 0, 0, u32(chunks.length), ...chunks.map((chunk) => u64(chunk.offset))) : full("stco", 0, 0, u32(chunks.length), ...chunks.map((chunk) => u32(chunk.offset))),
+    full("stsc", 0, 0, u32(sizes.length), all32(sizes.flatMap(([first, count]) => [first, count, 1]))),
+    full("stsz", 0, 0, u32(0), u32(samples.length), all32(samples.map((sample) => sample.size))),
+    large ? full("co64", 0, 0, u32(chunks.length), join(chunks.map((chunk) => u64(chunk.offset)))) : full("stco", 0, 0, u32(chunks.length), all32(chunks.map((chunk) => chunk.offset))),
   );
   return box("stbl", ...parts);
 }
@@ -105,9 +105,9 @@ function prepare(kind: "video" | "audio", id: number, samples: Sample[], scale: 
   const shownAt = samples.map((sample) => units(sample.timestamp));
   const turns = [...shownAt].sort((a, b) => a - b);
   const last = samples.at(-1);
-  const end = Math.max(...samples.map((sample) => units(sample.timestamp + sample.duration)));
+  const end = samples.reduce((most, sample) => Math.max(most, units(sample.timestamp + sample.duration)), 0);
   const durations = turns.map((turn, index) => (index + 1 < turns.length ? turns[index + 1] - turn : Math.max(1, end - turn)));
-  const early = Math.max(0, ...shownAt.map((shown, index) => turns[index] - shown));
+  const early = shownAt.reduce((most, shown, index) => Math.max(most, turns[index] - shown), 0);
   const shifts = shownAt.map((shown, index) => shown - turns[index] + early);
   return { id, kind, scale, durations, shifts, chunks: [], samples, entry, length: last ? end - (turns[0] ?? 0) : 0, skip: skip + early };
 }
