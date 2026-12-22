@@ -47,8 +47,11 @@ const look = (page: Page, file: Buffer, type: string, at: number, x: number, y: 
       const c = canvas.getContext("2d");
       c?.drawImage(video, 0, 0);
       const colour = [...(c?.getImageData(Math.round(x * canvas.width), Math.round(y * canvas.height), 1, 1).data ?? [])].slice(0, 3);
+      const seen = { width: video.videoWidth, height: video.videoHeight, length: video.duration, colour };
+      video.removeAttribute("src");
+      video.load();
       URL.revokeObjectURL(address);
-      return { width: video.videoWidth, height: video.videoHeight, length: video.duration, colour };
+      return seen;
     },
     { data: file.toString("base64"), type, at, x, y },
   );
@@ -106,6 +109,31 @@ test.describe("the film on the home page", () => {
     await expect(clips(page)).toHaveCount(9);
   });
 
+  test("points the camera where someone clicks", async ({ page }) => {
+    const problems = watch(page);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/");
+    await settle(page, 400);
+    const screen = await page.locator(".bay-screen canvas").boundingBox();
+    if (!screen) throw new Error("no screen");
+    // The headline of the film leads to the field in which it can be changed.
+    await page.mouse.click(screen.x + screen.width / 2, screen.y + screen.height * 0.14);
+    await expect(page.getByLabel("Headline", { exact: true })).toBeFocused();
+    // The yellow card gets so large that it reaches the lower edge of the frame.
+    const yellow = [255, 207, 51];
+    expect(near(await colourAt(page, ".bay-screen canvas", 0.68, 0.93), yellow, 12)).toBe(false);
+    await page.mouse.click(screen.x + screen.width * 0.7, screen.y + screen.height * 0.5);
+    await expect.poll(async () => near(await colourAt(page, ".bay-screen canvas", 0.68, 0.93), yellow, 12)).toBe(true);
+    await shoot(page, "home-pointed");
+    await page.getByRole("link", { name: "Open this film in the editor" }).click();
+    await page.waitForURL("**/editor/");
+    await expect(page.locator(".editor:not([data-booting])")).toBeVisible();
+    await page.getByRole("tab", { name: "Camera" }).click();
+    await expect(page.getByRole("radio", { name: "Aim" })).toBeChecked();
+    await expect(page.getByRole("checkbox", { name: "A pointer goes to the spot and clicks" })).toBeChecked();
+    expect(problems).toEqual([]);
+  });
+
   test("takes one's own screenshots", async ({ page }) => {
     const problems = watch(page);
     await page.emulateMedia({ reducedMotion: "reduce" });
@@ -141,7 +169,7 @@ test.describe("the film on the home page", () => {
     await (await chooser).setFiles([wav(3)]);
     await expect(page.getByText("No steady beat was found in this track.")).toBeVisible();
 
-    const strip = page.getByRole("button", { name: "Slide" });
+    const strip = page.getByRole("button", { name: "Slide", exact: true });
     await strip.scrollIntoViewIfNeeded();
     await strip.hover();
     await expect(strip).toHaveAttribute("aria-pressed", "true");
@@ -535,9 +563,13 @@ test("the pages hold at sizes in between", async ({ page }) => {
 test("the film holds in every shape", async ({ page }) => {
   test.setTimeout(120_000);
   await openEditor(page);
-  const sheet = await page.context().newPage();
-  await sheet.setViewportSize({ width: 1600, height: 1000 });
-  for (const shape of ["16:9", "1:1", "4:5", "9:16"]) {
+  const sheets: { name: string; frames: string[]; across: number }[] = [];
+  for (const [shape, across] of [
+    ["16:9", 4],
+    ["1:1", 6],
+    ["4:5", 8],
+    ["9:16", 8],
+  ] as const) {
     await page.getByRole("tab", { name: "Film" }).click();
     await page.getByRole("radio", { name: shape }).check();
     // The arrow keys would choose another shape as long as this one has the focus.
@@ -559,10 +591,15 @@ test("the film holds in every shape", async ({ page }) => {
       await page.locator("body").press("Shift+ArrowRight");
       await page.waitForTimeout(60);
     }
-    const across = { "16:9": 4, "1:1": 6, "4:5": 8, "9:16": 8 }[shape] ?? 4;
-    await sheet.setContent(`<body style="margin:0;display:grid;grid-template-columns:repeat(${across},1fr);gap:6px;background:#777">${frames.map((frame) => `<img src="${frame}" style="width:100%;display:block">`).join("")}</body>`);
-    await sheet.waitForTimeout(200);
-    await shoot(sheet, `film-${shape.replace(":", "x")}`);
+    sheets.push({ name: shape.replace(":", "x"), frames, across });
+  }
+  // A page in the background is not painted, so the sheets have to wait until the film is through.
+  await page.goto("about:blank");
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  for (const { name, frames, across } of sheets) {
+    await page.setContent(`<body style="margin:0;display:grid;grid-template-columns:repeat(${across},1fr);gap:6px;background:#777">${frames.map((frame) => `<img src="${frame}" style="width:100%;display:block">`).join("")}</body>`);
+    await page.waitForTimeout(200);
+    await shoot(page, `film-${name}`);
   }
 });
 

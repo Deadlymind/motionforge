@@ -68,5 +68,6 @@ export const Strip = memo(function Strip({ shot, look, format, supplies, width, 
     };
   }, [shot, look, format, supplies, cells, cell, drawn, height, portion]);
 
-  return <canvas ref={place} className="tl-strip" style={{ width: drawn, height }} />;
+  // A clip that is shorter than one frame shows the middle of it.
+  return <canvas ref={place} className="tl-strip" style={{ width: drawn, height, marginLeft: cells === 1 ? Math.min(0, (width - drawn) / 2) : 0 }} />;
 });

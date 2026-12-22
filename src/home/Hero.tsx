@@ -1,12 +1,13 @@
 "use client";
 import { ImagePlus, Pause, PencilLine, Play, Volume2, VolumeX } from "lucide-react";
-import { type RefObject, useEffect, useId, useState } from "react";
+import { type MouseEvent, type RefObject, useEffect, useId, useRef, useState } from "react";
 import { changeText } from "@/film/edit";
 import type { Supplies } from "@/film/paint";
 import { cue, lengthOf } from "@/film/schedule";
-import { type Film, longestText } from "@/film/types";
+import { type Film, longestText, type Spot } from "@/film/types";
 import { t } from "@/i18n";
 import { readKey } from "@/kit";
+import { layoutOn, lookNow, type Part, partUnder } from "@/player/locate";
 import type { Player } from "@/player/player";
 import { Screen } from "@/player/Screen";
 import { Timeline } from "@/player/Timeline";
@@ -14,11 +15,12 @@ import { Timecode } from "@/player/Timecode";
 import { useMuted, usePlaying, useShotIndex } from "@/player/use-player";
 import type { SongFacts } from "@/sound/facts";
 import { useLocale } from "@/use-locale";
+import { First } from "./First";
 
 /** What to read while each part of the film is under the playhead. */
 const parts = [
   "PNG, JPEG, WebP, AVIF or GIF. Each picture becomes a shot, and you decide how long it stays.",
-  "Click the spot people should see. The camera goes there, and a pointer clicks it if you like.",
+  "Click any spot in the picture. The camera goes there, and a pointer clicks it if you like.",
   "The beats of your music are found and marked. One click puts every cut on a beat.",
   "Three styles, five places, and your words wrap to fit. Change this headline and watch the film.",
   "16:9, 1:1, 4:5 or 9:16. The words and the picture are set again for each of them.",
@@ -44,6 +46,8 @@ type Props = {
   supplies: Supplies | null;
   song: SongFacts;
   onFilm: (film: Film) => void;
+  /** Someone has clicked this spot of the picture. */
+  onAim: (spot: Spot) => void;
   onToggle: () => void;
   onListen: () => void;
   onSkim: (skimming: boolean) => void;
@@ -52,7 +56,7 @@ type Props = {
   leaving: boolean;
 };
 
-export function Hero({ place, film, player, supplies, song, onFilm, onToggle, onListen, onSkim, onPictures, onOpen, leaving }: Props) {
+export function Hero({ place, film, player, supplies, song, onFilm, onAim, onToggle, onListen, onSkim, onPictures, onOpen, leaving }: Props) {
   useLocale();
   const field = useId();
   const playing = usePlaying(player);
@@ -67,13 +71,40 @@ export function Hero({ place, film, player, supplies, song, onFilm, onToggle, on
       .catch(() => undefined);
   }, []);
 
+  const headline = useRef<HTMLInputElement>(null);
+  const [over, setOver] = useState<Part>(null);
+  /** What is under the cursor, in the frame as it stands on the screen at this moment. */
+  const under = (event: MouseEvent<HTMLElement>): { part: Part; spot: Spot } => {
+    const ratio = shapeAt(film, player.time);
+    const layout = layoutOn(film, cue(film.shots, player.time).index, supplies, ratio);
+    const box = event.currentTarget.querySelector("canvas")?.getBoundingClientRect();
+    if (!layout || !box) return { part: null, spot: { x: 0, y: 0 } };
+    const scale = layout.width / Math.min(box.width, box.height * ratio);
+    const at = { x: layout.width / 2 + (event.clientX - box.x - box.width / 2) * scale, y: layout.height / 2 + (event.clientY - box.y - box.height / 2) * scale };
+    return partUnder(layout, !!shot.picture, lookNow(film, layout, player.time), at);
+  };
+
   /** A headline that runs over several shots is one headline. */
   const write = (text: string) => onFilm(changeText(film, active, { text }, true));
 
   return (
     <section ref={place} className="bay" aria-label={t("The film")}>
-      <div className="bay-screen">
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: a short cut for the pointer, the editor has fields and sliders for the same */}
+      {/* biome-ignore lint/a11y/useKeyWithClickEvents: as above, and Space plays the film */}
+      <div
+        className="bay-screen"
+        data-over={over ?? undefined}
+        onMouseMove={(event) => setOver(under(event).part)}
+        onMouseLeave={() => setOver(null)}
+        onClick={(event) => {
+          const { part, spot } = under(event);
+          if (part === "picture") onAim(spot);
+          else if (part === "text") headline.current?.focus();
+          else onToggle();
+        }}
+      >
         <Screen player={player} film={film} supplies={supplies} shapeAt={(time) => shapeAt(film, time)} label={t("Video preview")} />
+        <First format="16:9" eager />
       </div>
       <div className="bay-title">
         <h1>Make a film of your screenshots</h1>
@@ -113,6 +144,7 @@ export function Hero({ place, film, player, supplies, song, onFilm, onToggle, on
             <span>Headline</span>
           </label>
           <input
+            ref={headline}
             id={field}
             type="text"
             value={shot.text}

@@ -3,13 +3,13 @@
 // click on the headline writes.
 import { Check, Play } from "lucide-react";
 import { type CSSProperties, useMemo, useRef, useState } from "react";
-import { aimAt, asAimed, lookAt, pointAt, rest } from "@/film/camera";
+import { aimAt, asAimed, rest } from "@/film/camera";
 import { aimedCamera } from "@/film/edit";
 import { type Layout, ratioOf } from "@/film/layout";
-import { layoutFor, type PaintOptions, type Supplies } from "@/film/paint";
-import { cue } from "@/film/schedule";
-import type { Camera, Film } from "@/film/types";
+import type { PaintOptions, Supplies } from "@/film/paint";
+import type { Camera, Film, Spot } from "@/film/types";
 import { t } from "@/i18n";
+import { layoutOn, lookNow, type Part, partUnder } from "@/player/locate";
 import type { Player } from "@/player/player";
 import { Screen } from "@/player/Screen";
 import type { Phase } from "@/player/Timeline";
@@ -18,14 +18,7 @@ import { useLocale } from "@/use-locale";
 import { AimFrames } from "./Aim";
 
 const flat: PaintOptions = { flat: true };
-let ruler: CanvasRenderingContext2D | null = null;
-export function useLayout(film: Film, index: number, supplies: Supplies | null): Layout | null {
-  return useMemo(() => {
-    if (!supplies) return null;
-    ruler ??= document.createElement("canvas").getContext("2d");
-    return ruler && layoutFor(ruler, film, film.shots[index], ratioOf(film.format), supplies);
-  }, [film, index, supplies]);
-}
+export const useLayout = (film: Film, index: number, supplies: Supplies | null): Layout | null => useMemo(() => layoutOn(film, index, supplies), [film, index, supplies]);
 
 type Props = {
   player: Player;
@@ -42,34 +35,29 @@ type Props = {
 export function Stage({ player, film, supplies, index, aiming, onAiming, onCamera, onText, onPlayShot }: Props) {
   useLocale();
   const frame = useRef<HTMLDivElement>(null);
-  const [over, setOver] = useState<"picture" | "text" | null>(null);
+  const [over, setOver] = useState<Part>(null);
   const touch = useMedia("(hover: none)");
   const shot = film.shots[index];
   const layout = useLayout(film, index, supplies);
   const energy = film.look.energy;
 
   const pressed = useRef<{ x: number; y: number } | null>(null);
-  const locate = (event: { clientX: number; clientY: number }): { part: "picture" | "text" | null; point: { x: number; y: number } } => {
+  const locate = (event: { clientX: number; clientY: number }): { part: Part; spot: Spot } => {
     const box = frame.current?.getBoundingClientRect();
-    if (!box || !layout) return { part: null, point: { x: 0, y: 0 } };
+    if (!box || !layout) return { part: null, spot: rest };
     const at = { x: ((event.clientX - box.left) / box.width) * layout.width, y: ((event.clientY - box.top) / box.height) * layout.height };
-    const words = layout.text?.box;
-    if (words && at.x > words.x - 14 && at.x < words.x + words.width + 14 && at.y > words.y - 14 && at.y < words.y + words.height + 14) return { part: "text", point: at };
-    if (!shot.picture) return { part: null, point: at };
-    const point = pointAt(layout, aiming ? { ...rest } : lookAt(shot.camera, energy, cue(film.shots, player.time).progress, layout), at);
-    const inside = point.x >= 0 && point.x <= 1 && point.y >= 0 && point.y <= 1;
-    return { part: inside ? "picture" : null, point };
+    return partUnder(layout, !!shot.picture, aiming ? rest : lookNow(film, layout, player.time), at);
   };
 
   const click = (event: { clientX: number; clientY: number }) => {
     if (!layout) return;
-    const { part, point } = locate(event);
+    const { part, spot } = locate(event);
     if (part === "text" && !aiming) onText();
     if (part !== "picture") return;
     player.pause();
     const aimed = aimedCamera(film, shot);
     onAiming(true);
-    onCamera({ ...aimed, to: aimAt(layout, point, Math.max(aimed.to.zoom, 1.25)), spot: point }, "done");
+    onCamera({ ...aimed, to: aimAt(layout, spot, Math.max(aimed.to.zoom, 1.25)), spot }, "done");
   };
 
   return (

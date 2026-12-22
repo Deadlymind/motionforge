@@ -7,6 +7,9 @@ import type { Player } from "./player";
 /** More dots than this cannot be told apart on a preview, but cost time. */
 const mostPixels = 2_600_000;
 
+/** At most as long as the canvas, and all of it when only the rounding of its size is in the way. */
+const snug = (wanted: number, most: number): number => (wanted > most - 2 ? most : wanted);
+
 type Props = {
   player: Player;
   film: Film;
@@ -74,14 +77,15 @@ export function Screen({ player, film, supplies, label, className, shapeAt, time
       const started = performance.now();
       if (shapeAt) {
         const ratio = shapeAt(time);
-        const wide = Math.min(width, height * ratio);
-        const tall = Math.min(height, width / ratio);
+        const wide = snug(height * ratio, width);
+        const tall = snug(width / ratio, height);
         c.clearRect(0, 0, width, height);
         c.save();
         c.translate((width - wide) / 2, (height - tall) / 2);
         paintFilm(c, wide, tall, time, film, supplies, options);
         c.restore();
       } else paintFilm(c, width, height, time, film, supplies, options);
+      canvas.dataset.painted = "";
       if (!player.playing) return;
       cost = cost * 0.9 + (performance.now() - started) * 0.1;
       if (cost > 18 && quality > 0.45) {

@@ -95,8 +95,8 @@ export function useDesk({ filing, files, soundtrack, player, shown, index, suppl
     },
     endHere: () => {
       const start = startsOf(film.shots)[index];
-      // Nobody hits a key right on the beat, so the beat next to it is meant.
-      const end = (snap && player.playing && nearest(beats, player.time, 0.14)) || player.time;
+      // Nobody hits a key right on the beat, so the nearest beat is meant.
+      const end = (snap && player.playing && nearest(beats, player.time, 0.5)) || player.time;
       if (end - start < shortest) {
         if (!player.playing) toast.error(t("The shot would be too short."), { id: "split", description: t("Move the playhead further away from the edge of the shot.") });
         return;

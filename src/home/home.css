@@ -24,6 +24,17 @@
   margin: auto;
   aspect-ratio: 16 / 9;
 }
+.bay-screen[data-over="picture"] {
+  cursor: crosshair;
+}
+.bay-screen[data-over="text"] {
+  cursor: text;
+}
+/* A picture of the first frame, until the browser has painted its own. */
+canvas[data-painted] + .first,
+html:not([lang="en"]) .first {
+  display: none;
+}
 .bay-title {
   grid-area: title;
   padding: 26px 24px 0 28px;

@@ -3,14 +3,17 @@
 // is a real one: it can be scrubbed, rewritten, filled with other pictures and
 // taken along to the editor.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { aimAt } from "@/film/camera";
+import { aimedCamera, changeShot } from "@/film/edit";
 import { explain } from "@/film/media-error";
 import { presented, sampleFilm } from "@/film/sample";
-import { lengthOf } from "@/film/schedule";
-import type { Film, Format } from "@/film/types";
+import { cue, lengthOf } from "@/film/schedule";
+import type { Film, Format, Spot } from "@/film/types";
 import { t } from "@/i18n";
 import { toast, useCommands, useIntake } from "@/kit";
 import { leaveFilm } from "@/player/handover";
 import { Library } from "@/player/library";
+import { layoutOn } from "@/player/locate";
 import { useMedia, usePlayer, usePlaying, useSupplies, useVisible } from "@/player/use-player";
 import type { SongFacts } from "@/sound/facts";
 import { builtInTrack } from "@/sound/tracks";
@@ -74,6 +77,25 @@ export function Home({ song }: { song: SongFacts }) {
   const change = (next: Film) => {
     setTouched(true);
     setFilm(next);
+  };
+
+  /** The camera travels to the spot, a pointer clicks it, and the shot runs again so that it can be seen. */
+  const aim = (spot: Spot) => {
+    const { index, start } = cue(film.shots, player.time);
+    const layout = layoutOn(shown, index, supplies);
+    if (!layout) return;
+    const shot = film.shots[index];
+    const camera = aimedCamera(film, shot);
+    change(changeShot(film, index, { camera: { ...camera, to: aimAt(layout, spot, Math.max(camera.to.zoom, 1.6)), spot, pointer: true } }));
+    if (calm) {
+      player.pause();
+      player.seek(start + shot.seconds * 0.8);
+      return;
+    }
+    // Without the transition from the shot before.
+    player.seek(start + Math.min(film.look.blend, shot.seconds * 0.2));
+    running.current = true;
+    player.play();
   };
 
   const intake = useIntake({
@@ -157,7 +179,7 @@ export function Home({ song }: { song: SongFacts }) {
   return (
     <>
       {intake.field}
-      <Hero place={hero} film={shown} player={player} supplies={supplies} song={song} onFilm={change} onToggle={toggle} onListen={listen} onSkim={skim} onPictures={intake.pick} onOpen={() => void open()} leaving={leaving} />
+      <Hero place={hero} film={shown} player={player} supplies={supplies} song={song} onFilm={change} onAim={aim} onToggle={toggle} onListen={listen} onSkim={skim} onPictures={intake.pick} onOpen={() => void open()} leaving={leaving} />
       <Shapes place={shapes} film={shown} player={player} supplies={supplies} onOpen={(format) => void open(format)} />
       <Beat song={song} supplies={supplies} onPlay={() => player.pause()} />
       <Moves supplies={supplies} />

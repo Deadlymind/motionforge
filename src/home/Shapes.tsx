@@ -7,6 +7,7 @@ import { t } from "@/i18n";
 import type { Player } from "@/player/player";
 import { Screen } from "@/player/Screen";
 import { useLocale } from "@/use-locale";
+import { First } from "./First";
 
 const uses: Record<Format, string> = {
   "16:9": "Websites and slides",
@@ -29,6 +30,7 @@ export function Shapes({ place, film, player, supplies, onOpen }: { place: RefOb
             <button type="button" onClick={() => onOpen(format)} title={t("Open the film in {format}", { format })}>
               <span className="shapes-screen" style={{ aspectRatio: String(ratioOf(format)) }}>
                 <Screen player={player} film={film} supplies={supplies} label={t("Video preview")} />
+                <First format={format} />
               </span>
               <span className="shapes-caption">
                 <strong translate="no">{format}</strong>

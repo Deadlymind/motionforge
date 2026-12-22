@@ -42,7 +42,7 @@ export function Moves({ supplies }: { supplies: Supplies | null }) {
     <section className="moves" aria-labelledby="moves-title">
       <div className="moves-head">
         <h2 id="moves-title">Moves for still pictures</h2>
-        <p>Five ways to move the camera and three ways into the next shot, apart from a plain cut. Point at a strip or tap it, and it runs.</p>
+        <p>How the camera travels over a picture, and how the next shot comes in. Point at a strip or tap it, and it runs.</p>
       </div>
       <Strips moves={cameras} supplies={supplies} name="Camera moves" />
       <Strips moves={changes} supplies={supplies} name="Transitions" />
