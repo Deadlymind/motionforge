@@ -348,7 +348,7 @@ export function SoundPanel({ desk }: Props) {
             <p>{t("{tempo} beats a minute. Each one is a tick on the sound track.", { tempo: decimal(tempo ?? 0, 0) })}</p>
             <button type="button" className="key wide" onClick={desk.fit}>
               <Drum size={18} aria-hidden="true" />
-              {t("Put every cut on a beat")}
+              {t("Fit cuts to the beat")}
             </button>
             <div className="row">
               <span id="every">{t("Beats for every shot")}</span>
@@ -358,12 +358,12 @@ export function SoundPanel({ desk }: Props) {
                 </button>
               ))}
             </div>
-            <Check label={t("Cuts jump to the beat while you drag them")} checked={desk.snap} onChange={desk.setSnap} />
+            <Check label={t("Snap cuts to the beat")} checked={desk.snap} onChange={desk.setSnap} />
           </>
         ) : (
           <p>{t("No steady beat was found in this track. You can still place the cuts by hand, next to the waveform.")}</p>
         )}
-        <p>{touch ? t("To cut by ear, play the film and tap “End here” whenever a shot should end.") : t("To cut by ear, play the film and press C whenever a shot should end.")}</p>
+        <p>{touch ? t("To cut by ear, play the film and tap “End here” on the beat that should end a shot.") : t("To cut by ear, play the film and press C on the beat that should end a shot.")}</p>
       </div>
       <Slider label={t("Volume")} value={sound.volume} min={0} max={100} step={1} unit="%" onChange={(volume) => set({ volume }, "volume")} />
       <Slider label={t("Music start")} value={sound.start} min={0} max={Math.max(0.1, Math.floor((long - 0.1) * 10) / 10)} step={0.1} unit="s" onChange={(start) => set({ start }, "start")} hint={t("You can also drag the waveform.")} />

@@ -63,7 +63,6 @@ export function Hero({ place, film, player, supplies, song, onFilm, onAim, onTog
   const muted = useMuted(player);
   const active = useShotIndex(player, film.shots);
   const shot = film.shots[active];
-  const part = partOf(shot.id);
   const [kept, setKept] = useState(false);
   useEffect(() => {
     void readKey("editor")
@@ -73,6 +72,8 @@ export function Hero({ place, film, player, supplies, song, onFilm, onAim, onTog
 
   const headline = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState<Part>(null);
+  // Whoever points at the film reads what a click would do there.
+  const part = partOf(over === "picture" ? "aim" : over === "text" ? "write" : shot.id);
   /** What is under the cursor, in the frame as it stands on the screen at this moment. */
   const under = (event: MouseEvent<HTMLElement>): { part: Part; spot: Spot } => {
     const ratio = shapeAt(film, player.time);

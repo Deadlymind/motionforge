@@ -7,7 +7,7 @@ import { product } from "./product";
 import { Shell } from "./shell";
 import "./globals.css";
 
-const title = `${product.name} — ${product.headline.replace(/\.$/, "")}`;
+const title = `${product.name}: ${product.headline}`;
 
 export const metadata: Metadata = {
   metadataBase: new URL(product.url),

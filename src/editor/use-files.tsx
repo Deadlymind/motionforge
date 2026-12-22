@@ -10,6 +10,7 @@ import { mostShots } from "@/film/schedule";
 import type { Film } from "@/film/types";
 import { plural, t } from "@/i18n";
 import { fileName, save, toast, useIntake } from "@/kit";
+import { type LeftOut, tellLeftOut } from "@/player/left-out";
 import type { Library } from "@/player/library";
 import type { Phase } from "@/player/Timeline";
 import { usePicker } from "./use-picker";
@@ -46,9 +47,10 @@ export function useFiles({ library, film, shown, index, opened, attempt, goTo, u
   latest.current = { film, index };
   const back = () => ({ label: t("Undo"), onClick: undo });
 
-  /** Reads pictures one by one. A bad one is named and left out, the others stay. */
+  /** Reads pictures one by one. A bad one is left out, the others stay. */
   const read = async (files: readonly File[]): Promise<{ good: Found[]; tall: boolean }> => {
     const good: Found[] = [];
+    const bad: LeftOut[] = [];
     let tall = 0;
     for (const file of files.slice(0, mostShots)) {
       try {
@@ -58,9 +60,10 @@ export function useFiles({ library, film, shown, index, opened, attempt, goTo, u
         if (standing) tall += 1;
         good.push({ id, name: file.name, tall: standing });
       } catch (error) {
-        toast.error(t("{name} was left out.", { name: file.name }), { description: t(explain(error, "This picture is damaged, or this browser cannot read it.")) });
+        bad.push({ name: file.name, why: explain(error, "This picture is damaged, or this browser cannot read it.") });
       }
     }
+    tellLeftOut(bad);
     return { good, tall: tall * 2 > good.length };
   };
 

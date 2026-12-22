@@ -1,7 +1,7 @@
 export const product = {
   name: "MotionForge",
   id: "motionforge",
-  headline: "Turn a sequence of screenshots into a product video.",
+  headline: "Make a film of your screenshots",
   description: "Put screenshots on a timeline, aim the camera, cut on the beat of the music and export a video. Everything happens in your browser.",
   url: "https://motionforge.deadlymind.com",
   source: "https://github.com/Deadlymind/motionforge",
@@ -15,7 +15,7 @@ export const pages = [
 ] as const;
 
 export function pageMetadata(path: string, title: string, description: string = product.description) {
-  const full = `${title} · ${product.name}`;
+  const full = `${title} | ${product.name}`;
   return {
     title: full,
     description,

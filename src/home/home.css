@@ -566,20 +566,20 @@ html:not([lang="en"]) .first {
   .bay-words {
     display: contents;
   }
-  .bay-parts {
-    order: 5;
-    max-width: none;
-    margin-top: -2px;
-    padding: 16px 16px 14px;
-    background: var(--panel);
-  }
   .bay-actions {
     position: sticky;
     z-index: 9;
     bottom: 0;
-    order: 6;
+    order: 5;
     margin-top: -2px;
     padding: 10px 16px 12px;
+    background: var(--panel);
+  }
+  .bay-parts {
+    order: 6;
+    max-width: none;
+    margin-top: -2px;
+    padding: 6px 16px 22px;
     background: var(--panel);
   }
   .bay-actions .main {

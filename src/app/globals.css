@@ -221,6 +221,15 @@ main {
   display: block;
 }
 
+/* Two commands of the shared kit have keys but no names, and get an empty part of the list. */
+.k-shortcut-groups section:has(dt:empty) {
+  display: none;
+}
+/* The editor never scrolls as a whole, so nothing has to stand in for a scroll bar while a sheet is open. */
+html:has(.editor):has(.k-sheet[open]) {
+  scrollbar-gutter: auto;
+}
+
 .field {
   width: 100%;
   min-height: 44px;

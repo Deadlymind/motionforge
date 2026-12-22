@@ -1,7 +1,7 @@
 import "./pages.css";
 
 export const metadata = {
-  title: { absolute: "Page not found · MotionForge" },
+  title: { absolute: "Page not found | MotionForge" },
   robots: { index: false },
 };
 export default function NotFound() {

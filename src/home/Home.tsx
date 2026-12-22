@@ -12,6 +12,7 @@ import type { Film, Format, Spot } from "@/film/types";
 import { t } from "@/i18n";
 import { toast, useCommands, useIntake } from "@/kit";
 import { leaveFilm } from "@/player/handover";
+import { type LeftOut, tellLeftOut } from "@/player/left-out";
 import { Library } from "@/player/library";
 import { layoutOn } from "@/player/locate";
 import { useMedia, usePlayer, usePlaying, useSupplies, useVisible } from "@/player/use-player";
@@ -104,24 +105,29 @@ export function Home({ song }: { song: SongFacts }) {
     dropText: t("Drop your screenshots into the film"),
     onFiles: async (files) => {
       const added: { id: string; name: string }[] = [];
-      for (const file of files.slice(0, 12)) {
+      const bad: LeftOut[] = [];
+      const room = film.shots.length;
+      for (const file of files.slice(0, room)) {
         try {
           added.push({ id: await library.addPicture(file), name: file.name });
         } catch (error) {
-          toast.error(t("{name} was left out.", { name: file.name }), { description: t(explain(error)) });
+          bad.push({ name: file.name, why: explain(error) });
         }
       }
+      tellLeftOut(bad);
       if (!added.length) return;
       const before = film;
       const standing = added.every(({ id }) => {
         const size = library.small(id);
         return size && size.height > size.width * 1.4;
       });
+      // A few pictures come back like those of the sample. When there are more, every shot gets its own.
+      const samples = new Set(film.shots.map(({ picture }) => (picture && "sample" in picture ? picture.sample : null))).size;
       change({
         ...film,
         look: { ...film.look, frame: standing ? "Phone" : film.look.frame },
         shots: film.shots.map((shot, index) => {
-          const slot = shot.picture && "sample" in shot.picture ? shot.picture.sample : index;
+          const slot = added.length <= samples && shot.picture && "sample" in shot.picture ? shot.picture.sample : index;
           const { id, name } = added[slot % added.length];
           return { ...shot, picture: { media: id }, name };
         }),
@@ -129,6 +135,7 @@ export function Home({ song }: { song: SongFacts }) {
       player.seek(0);
       toast.success(t("Your screenshots are in the film."), {
         id: "pictures",
+        description: files.length > room ? t("This film has room for {count} of them. The editor takes more.", { count: room }) : undefined,
         action: {
           label: t("Undo"),
           onClick: () => {

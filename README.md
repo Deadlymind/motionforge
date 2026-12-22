@@ -9,12 +9,12 @@ MotionForge turns screenshots into a short film: headlines, camera moves, cuts o
 ## What it can do
 
 - **Aim the camera.** Click the spot of a screenshot that people should see. The camera travels there, both ends of its way can be dragged, and if you like a pointer goes to the spot and clicks it. Or take a ready-made move: push in, pull back, pan, drift.
-- **Cut on the beat.** The beats of the music are found and marked. The ends of the clips jump to them, one click puts every cut on the nearest beat, and pressing C while the film plays ends the shot right there.
+- **Cut on the beat.** The beats of the music are found and marked. The ends of the clips jump to them, one click puts every cut on the nearest beat, and pressing C while the film plays ends the shot on the beat you hear.
 - **Words that fit.** Three styles and five places for the headline of each shot. It wraps instead of being squeezed, and it stays up while pictures change under it.
 - **Four shapes.** 16:9, 1:1, 4:5 and 9:16. Words and pictures are set again for each of them.
 - **A real timeline.** Drag the ends of a clip, reorder, split, duplicate, delete without a gap, zoom, and drag the music to where it should start. With mouse, fingers or keyboard.
 - **The look.** Twelve backdrops or a colour of your own, a browser window, a phone, a shadow or nothing around the picture, cut, dissolve, slide or wipe, title cards, and a line for your brand.
-- **Video as MP4 or WebM**, from 720p to 4K, at 30 or 60 frames a second. Size and time are measured on your device before you start, and you can go on editing meanwhile. Any single frame can be saved as a PNG.
+- **Video as MP4 or WebM** in four sizes from 720p to 4K, one of them with 60 frames a second. File size and time are measured on your device before you start, and you can go on editing meanwhile. Any single frame can be saved as a PNG.
 - **Nothing gets lost.** 80 steps can be taken back, the last film comes back after closing the tab, and a project file takes a film with its pictures and music to another computer.
 
 A film holds up to 40 shots. Without screenshots at hand you can start with the sample: a film about the app, with pictures of Mostly Dry, a library for umbrellas that does not exist.

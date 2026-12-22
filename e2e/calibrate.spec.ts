@@ -37,3 +37,23 @@ test("a row of frames for the social card", async ({ page }) => {
   mkdirSync("e2e/.shots", { recursive: true });
   writeFileSync(`e2e/.shots/strip-${size}.webp`, Buffer.from(data.split(",")[1], "base64"));
 });
+
+test("films to be checked with another program", async ({ page }) => {
+  test.setTimeout(240_000);
+  mkdirSync("e2e/.shots", { recursive: true });
+  for (const [kind, size, name] of [
+    ["MP4", /Small/, "check-small.mp4"],
+    ["WebM", /Small/, "check-small.webm"],
+    ["MP4", /Smooth/, "check-smooth.mp4"],
+  ] as const) {
+    await page.goto("/editor/");
+    await page.locator(".editor:not([data-booting])").waitFor();
+    await page.getByRole("button", { name: "Export video" }).click();
+    const dialog = page.getByRole("dialog", { name: "Export video" });
+    await dialog.getByRole("radio", { name: kind }).check();
+    await dialog.getByRole("radio", { name: size }).check();
+    const saving = page.waitForEvent("download", { timeout: 200_000 });
+    await dialog.getByRole("button", { name: "Export video" }).click();
+    await (await saving).saveAs(`e2e/.shots/${name}`);
+  }
+});

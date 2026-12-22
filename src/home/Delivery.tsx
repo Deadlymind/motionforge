@@ -1,22 +1,17 @@
 "use client";
 import { useEffect, useState } from "react";
 import { t } from "@/i18n";
-import { codecFor, type Container, containers, soundCodecFor } from "@/output/presets";
+import { codecFor, type Container, containers, presets, sizeFor, soundCodecFor } from "@/output/presets";
 import { useLocale } from "@/use-locale";
 
-type Reach = { container: Container; width: number; height: number; rate: number; sound: "aac" | "opus" | null };
-const sizes = [
-  { width: 3840, height: 2160, rate: 60 },
-  { width: 3840, height: 2160, rate: 30 },
-  { width: 1920, height: 1080, rate: 60 },
-  { width: 1920, height: 1080, rate: 30 },
-  { width: 1280, height: 720, rate: 30 },
-];
+type Reach = { container: Container; size: string; sound: "aac" | "opus" | null };
+const largestFirst = [...presets].sort((a, b) => b.side - a.side);
 
-/** Asks this browser what it can encode, largest first. */
+/** Asks this browser for the largest of the export sizes that it can encode. */
 async function reachOf(container: Container): Promise<Reach | null> {
-  for (const { width, height, rate } of sizes) {
-    if (await codecFor(container, width, height, rate)) return { container, width, height, rate, sound: (await soundCodecFor(container))?.name ?? null };
+  for (const { side, rate } of largestFirst) {
+    const { width, height } = sizeFor("16:9", side);
+    if (await codecFor(container, width, height, rate)) return { container, size: `${width} × ${height}`, sound: (await soundCodecFor(container))?.name ?? null };
   }
   return null;
 }
@@ -68,11 +63,11 @@ export function Delivery({ onOpen, leaving }: { onOpen: () => void; leaving: boo
               t("Asking this browser what it can make…")
             ) : reach.length ? (
               <ul>
-                {reach.map(({ container, width, height, rate, sound }) => (
+                {reach.map(({ container, size, sound }) => (
                   <li key={container}>
                     {sound
-                      ? t("{format} up to {size} pixels at {rate} frames a second, with {sound} sound.", { format: container === "mp4" ? "MP4" : "WebM", size: `${width} × ${height}`, rate, sound: sound === "aac" ? "AAC" : "Opus" })
-                      : t("{format} up to {size} pixels at {rate} frames a second, without sound.", { format: container === "mp4" ? "MP4" : "WebM", size: `${width} × ${height}`, rate })}
+                      ? t("{format} up to {size} pixels, with {sound} sound.", { format: container === "mp4" ? "MP4" : "WebM", size, sound: sound === "aac" ? "AAC" : "Opus" })
+                      : t("{format} up to {size} pixels, without sound.", { format: container === "mp4" ? "MP4" : "WebM", size })}
                   </li>
                 ))}
               </ul>

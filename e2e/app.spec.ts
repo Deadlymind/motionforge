@@ -461,6 +461,27 @@ test.describe("the editor", () => {
     expect(film.length).toBeGreaterThan(5000);
   });
 
+  test("records the film with its sound where the browser can encode pictures only", async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.addInitScript(() => {
+      Reflect.deleteProperty(window, "AudioEncoder");
+    });
+    await openEditor(page);
+    for (let left = 8; left; left -= 1) await page.getByRole("button", { name: "Delete", exact: true }).click();
+    await page.getByRole("button", { name: "Export video" }).click();
+    const dialog = page.getByRole("dialog", { name: "Export video" });
+    await expect(dialog).toContainText("so the video would be silent");
+    await expect(dialog.getByRole("radio", { name: "WebM" })).toBeVisible();
+    await dialog.getByRole("checkbox").check();
+    await expect(dialog.getByRole("radio", { name: "WebM" })).toHaveCount(0);
+    await dialog.getByRole("radio", { name: /Small/ }).check();
+    const saving = page.waitForEvent("download", { timeout: 60_000 });
+    await dialog.getByRole("button", { name: "Export video" }).click();
+    const film = await bytesOf(await saving);
+    expect(film.length).toBeGreaterThan(5000);
+    expect(film.toString("latin1")).toMatch(/A_OPUS|Opus|mp4a/);
+  });
+
   test("finds the beats of one's own music", async ({ page }) => {
     await openEditor(page);
     // Four seconds of clicks at 150 beats a minute, as a WAV file.

@@ -14,6 +14,7 @@ import type { Library } from "@/player/library";
 import { decimal, seconds } from "@/player/time";
 import type { Track } from "@/sound/tracks";
 import { useLocale } from "@/use-locale";
+import { Check } from "./controls";
 
 type Props = {
   dialog: RefObject<HTMLDialogElement | null>;
@@ -57,7 +58,9 @@ export function ExportDialog({ dialog, open, onClose, film, supplies, library, t
   const [container, setContainer] = useState<Container>("mp4");
   const [chosen, setChosen] = useState<Preset["id"]>("standard");
   const [found, setFound] = useState<Partial<Record<string, Found>>>({});
-  const [sound, setSound] = useState<"aac" | "opus" | null>(null);
+  /** Undefined until the browser has answered. */
+  const [sound, setSound] = useState<"aac" | "opus" | null>();
+  const [live, setLive] = useState(false);
   const working = job.state === "working";
   const loud = !!film.sound && film.sound.volume > 0;
 
@@ -90,7 +93,10 @@ export function ExportDialog({ dialog, open, onClose, film, supplies, library, t
   }, [open, supplies, working, container, film, library, loud]);
 
   const none = presets.every(({ id }) => found[id]?.able === false);
-  const record = none && recordingType() !== null;
+  // Some browsers encode pictures but no sound. Playing the film and recording it brings the sound along.
+  const silent = loud && sound === null;
+  const recordable = open && recordingType() !== null;
+  const record = recordable && (none || (silent && live));
   const preset = presets.find(({ id }) => id === chosen) ?? presets[1];
   const ready = record || found[chosen]?.able === true;
   const length = lengthOf(film.shots);
@@ -179,11 +185,15 @@ export function ExportDialog({ dialog, open, onClose, film, supplies, library, t
                 );
               })}
             </fieldset>
-            {record ? (
-              <p className="hint">{t("This browser cannot encode video by itself, so the film is played once and recorded. Keep this tab in front until it is done.")}</p>
-            ) : none ? (
-              <p className="hint">{t("This browser can neither encode nor record video. Save the project and open it in another browser.")}</p>
-            ) : (
+            {none ? (
+              <p className="hint">{record ? t("This browser cannot encode video by itself, so the film is played once and recorded. Keep this tab in front until it is done.") : t("This browser can neither encode nor record video. Save the project and open it in another browser.")}</p>
+            ) : silent ? (
+              <div className="export-silent">
+                <p className="hint">{t("This browser cannot encode sound, so the video would be silent.")}</p>
+                {recordable ? <Check label={t("Play the film once and record it with its sound. Keep this tab in front until it is done.")} checked={live} onChange={setLive} /> : null}
+              </div>
+            ) : null}
+            {none || record ? null : (
               <div className="export-kind">
                 <fieldset className="choice words">
                   <legend>{t("Format")}</legend>
