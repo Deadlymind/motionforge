@@ -345,7 +345,34 @@ test.describe("the editor", () => {
     await page.keyboard.press("ArrowRight");
     await expect.poll(async () => Number(await edge.getAttribute("aria-valuenow"))).toBeCloseTo(caught + 0.1, 2);
     await page.keyboard.press("Shift+ArrowLeft");
-    await expect.poll(async () => Number(await edge.getAttribute("aria-valuenow"))).toBeCloseTo(caught - 0.9, 2);
+    const now = async (one = edge) => Number(await one.getAttribute("aria-valuenow"));
+    await expect.poll(now).toBeCloseTo(caught - 0.9, 2);
+    // A key held down is one step back, however often it repeats.
+    await page.waitForTimeout(1000);
+    for (let press = 0; press < 5; press += 1) await page.keyboard.press("ArrowRight");
+    await expect.poll(now).toBeCloseTo(caught - 0.4, 2);
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect.poll(now).toBeCloseTo(caught - 0.9, 2);
+    // With Alt only the cut moves: what the first shot gets, the second one gives.
+    const following = page.getByRole("slider", { name: "End of shot 2", exact: true });
+    const whole = await now(following);
+    await page.keyboard.press("Alt+Shift+ArrowRight");
+    await expect.poll(now).toBeCloseTo(caught + 0.1, 2);
+    expect(await now(following)).toBeCloseTo(whole - 1, 2);
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect.poll(now).toBeCloseTo(caught - 0.9, 2);
+    // Escape gives up a drag, and letting go changes nothing any more.
+    const grip = await edge.boundingBox();
+    if (!grip) throw new Error("no edge");
+    await page.mouse.move(grip.x + grip.width / 2, grip.y + 60);
+    await page.mouse.down();
+    await page.mouse.move(grip.x + grip.width / 2 + second, grip.y + 60, { steps: 4 });
+    expect(await now()).toBeGreaterThan(caught - 0.3);
+    await page.keyboard.press("Escape");
+    await expect.poll(now).toBeCloseTo(caught - 0.9, 2);
+    await page.mouse.move(grip.x + grip.width / 2 + second * 2, grip.y + 60);
+    await page.mouse.up();
+    expect(await now()).toBeCloseTo(caught - 0.9, 2);
     // One click puts everything back on the beat.
     await page.getByRole("button", { name: "Fit cuts to the beat" }).click();
     const message = page.getByText("All 8 cuts are on the beat.");
@@ -407,6 +434,13 @@ test.describe("the editor", () => {
     const { x } = await at();
     await page.keyboard.press("Shift+ArrowLeft");
     await expect.poll(async () => (await at()).x).toBeLessThan(x);
+    // Escape puts the frames away. Someone with the keyboard gets them back ready to move.
+    await page.keyboard.press("Escape");
+    await expect(end).toBeHidden();
+    await expect(page.getByRole("tab", { name: "Camera" })).toBeFocused();
+    await page.getByRole("button", { name: "Move the frames" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(end).toBeFocused();
     await page.getByRole("button", { name: "Play the move" }).click();
     await expect(end).toBeHidden();
     // It plays this shot and stops in it.
@@ -424,6 +458,29 @@ test.describe("the editor", () => {
     await expect(choice).toBeChecked();
     await expect.poll(picture).toBe(clicked);
     expect(problems).toEqual([]);
+  });
+
+  test("lists every key, and runs a command from the palette on the film as it stands", async ({ page }) => {
+    await openEditor(page);
+    await page.locator("body").press("?");
+    const sheet = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+    // Also of what cannot be done at the moment, and of the parts that listen by themselves.
+    for (const name of ["Undo", "Previous shot", "Finish aiming", "Move only the cut", "Move the frame"]) await expect(sheet.getByText(name, { exact: true })).toBeVisible();
+    await settle(page, 300);
+    await shoot(page, "editor-keys");
+    await page.keyboard.press("Escape");
+    const headline = page.getByLabel("Headline", { exact: true });
+    await clips(page).nth(6).locator(".tl-clip").click();
+    await headline.fill("Written first");
+    await clips(page).nth(7).locator(".tl-clip").click();
+    await headline.fill("Written after that");
+    await page.keyboard.press("ControlOrMeta+k");
+    await page.getByRole("combobox", { name: "Search or run a command" }).fill("Duplicate");
+    await page.keyboard.press("Enter");
+    await expect(clips(page)).toHaveCount(10);
+    await expect(page.locator(".tl-headlines li").nth(3)).toHaveText("Written first");
+    await expect(page.locator(".tl-headlines li").nth(4)).toHaveText("Written after that");
+    await expect(headline).toHaveValue("Written after that");
   });
 
   test("cuts by ear while the film plays", async ({ page }) => {
@@ -604,7 +661,12 @@ test.describe("the editor", () => {
     await page.getByRole("tab", { name: "Shot" }).click();
     const replacing = page.waitForEvent("filechooser");
     await page.getByRole("button", { name: "Replace screenshot" }).click();
-    await (await replacing).setFiles(png(900, 600, () => [30, 120, 60, 255], "green.png"));
+    await (await replacing).setFiles(png(2400, 1600, () => [30, 120, 60, 255], "again.png"));
+    // Someone goes on to the next shot while the picture is still being read.
+    await page.locator("body").press("ArrowDown");
+    await expect(clips(page).first()).toContainText("again.png");
+    await expect(clips(page).nth(1)).toContainText("blue.png");
+    await page.locator("body").press("ArrowUp");
     await expect.poll(async () => near(await colourAt(page, ".stage canvas", 0.5, 0.75), [30, 120, 60], 6)).toBe(true);
     await expect(page.getByLabel("Film title")).toBeVisible();
     expect(problems).toEqual([]);
@@ -707,6 +769,21 @@ test.describe("the editor", () => {
     await page.getByRole("button", { name: "Switch back" }).click();
     await expect(clips(page)).toHaveCount(9);
     await expect(page.getByLabel("Headline", { exact: true })).toHaveValue("From the first tab");
+    // Clearing waits until no other tab would keep its film again. Then both versions go.
+    const third = await context.newPage();
+    await third.goto("/privacy/");
+    const clear = third.getByRole("button", { name: "Clear saved work" });
+    await clear.click();
+    await expect(third.getByText("A film is open in another tab.")).toBeVisible();
+    await expect(third.getByText("This browser keeps a film with 9 shots")).toBeVisible();
+    await page.close();
+    await expect(async () => {
+      if (await clear.isVisible()) await clear.click();
+      await expect(third.getByText("This browser keeps no film at the moment.")).toBeVisible({ timeout: 1000 });
+    }).toPass();
+    await openEditor(third);
+    await expect(third.getByLabel("Headline", { exact: true })).toHaveValue("Drop in your screenshots");
+    await expect(third.getByText("You also changed this in another tab.")).toHaveCount(0);
   });
 
   test("exports a video that plays, with the frames of the film", async ({ page }) => {
@@ -742,6 +819,32 @@ test.describe("the editor", () => {
     expect(near(later.colour, teal, 22), `teal at four seconds: ${later.colour}`).toBe(true);
     await shoot(page, "export-done");
     expect(problems).toEqual([]);
+  });
+
+  test("says so when an export fails while its window is closed", async ({ page }) => {
+    test.setTimeout(150_000);
+    await openEditor(page);
+    await page.getByRole("button", { name: "Export video" }).click();
+    const dialog = page.getByRole("dialog", { name: "Export video" });
+    await dialog.getByRole("radio", { name: /Small/ }).check();
+    await expect(dialog.getByText("Trying it out…")).toHaveCount(0, { timeout: 90_000 });
+    // The encoder gives up after three seconds of the film.
+    await page.evaluate(() => {
+      const { encode } = VideoEncoder.prototype;
+      let left = 90;
+      VideoEncoder.prototype.encode = function (...given) {
+        left -= 1;
+        if (left < 0) throw new DOMException("No memory left", "OperationError");
+        return encode.apply(this, given);
+      };
+    });
+    await dialog.getByRole("button", { name: "Export video" }).click();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(page.getByText("The video could not be made. Try a smaller size or the other format.")).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole("button", { name: "Export video" })).toBeEnabled();
+    await settle(page, 300);
+    await shoot(page, "editor-export-failed");
   });
 
   test("exports WebM and a single frame, and can be stopped", async ({ page }) => {
@@ -845,6 +948,11 @@ test.describe("the editor", () => {
 
   test("finds the beats of one's own music", async ({ page }) => {
     await openEditor(page);
+    // Nobody has to wait until sixteen minutes have been decoded to hear that they are too long.
+    const other = page.waitForEvent("filechooser");
+    await page.getByRole("button", { name: "Add music" }).first().click();
+    await (await other).setFiles({ ...wav(16 * 60, 1, 8000), name: "podcast.wav" });
+    await expect(page.getByText("Choose audio between 0.1 and 600 seconds long.")).toBeVisible();
     const chooser = page.waitForEvent("filechooser");
     await page.getByRole("button", { name: "Add music" }).first().click();
     await (await chooser).setFiles(clicks());

@@ -15,8 +15,11 @@ import { useMedia, useShotIndex } from "./use-player";
 import "./timeline.css";
 
 export type Heard = { name: string; peaks: ArrayLike<number>; beats: readonly number[] };
-/** `trial` while a drag is under way, `done` when it ends. */
-export type Phase = "trial" | "done";
+/**
+ * `trial` while a drag is under way, `done` when it ends and `off` when it is given up.
+ * `step` is one of several small changes, as with a key held down. Together they are undone at once.
+ */
+export type Phase = "trial" | "done" | "off" | "step";
 export type Edits = {
   shots: (shots: Shot[], phase: Phase) => void;
   /** Slides the soundtrack under the film. */
@@ -205,13 +208,14 @@ export function Timeline({ player, film, supplies, heard, scale, onScale, measur
       if (event.pointerType === "mouse") player.seek(timeAt(event.clientX));
       return;
     }
-    const resume = player.playing;
+    const { playing: resume, time: before } = player;
     player.pause();
     player.seek(timeAt(event.clientX));
     followPointer(
       event,
       (next) => player.seek(timeAt(next.clientX)),
-      () => {
+      (_, dropped) => {
+        if (dropped) player.seek(before);
         if (resume) player.play();
       },
     );
@@ -355,9 +359,9 @@ function Clips({ player, film, supplies, starts, active, perSecond, centred, str
       to = shots.reduce((count, shot, other) => (other !== index && starts[other] + shot.seconds / 2 < now ? count + 1 : count), 0);
       setLifted({ index, shift, to });
     };
-    followPointer(event, move, ({ type }) => {
+    followPointer(event, move, (_, dropped) => {
       setLifted(null);
-      if (type !== "pointerup" || !moved.current || to === index) return;
+      if (dropped || !moved.current || to === index) return;
       const after = reorder(shots, index, to);
       edits.shots(after, "done");
       player.seek(startsOf(after)[to] + Math.min(0.6, after[to].seconds / 2));
@@ -381,10 +385,10 @@ function Clips({ player, film, supplies, starts, active, perSecond, centred, str
       latest = next.altKey ? moveCut(shots, index, time) : setLength(shots, index, time - starts[index]);
       edits.shots(latest, "trial");
     };
-    followPointer(event, move, () => {
+    followPointer(event, move, (_, dropped) => {
       setTrimming(null);
       onHold(false);
-      if (latest) edits.shots(latest, "done");
+      if (latest) edits.shots(latest, dropped ? "off" : "done");
       // A press that moves nothing goes to that moment, like a click on the clip.
       else player.seek(timeAt(startX));
     });
@@ -395,7 +399,10 @@ function Clips({ player, film, supplies, starts, active, perSecond, centred, str
     if (!way || !edits || event.ctrlKey || event.metaKey) return;
     event.preventDefault();
     event.stopPropagation();
-    edits.shots(setLength(shots, index, shots[index].seconds + way * (event.shiftKey ? 1 : 0.1)), "done");
+    const wanted = shots[index].seconds + way * (event.shiftKey ? 1 : 0.1);
+    // With Alt only the cut moves, as it does with the mouse.
+    const next = event.altKey ? moveCut(shots, index, starts[index] + wanted) : setLength(shots, index, wanted);
+    if (next[index].seconds !== shots[index].seconds) edits.shots(next, "step");
   };
 
   const beats = edits?.marks ?? [];
@@ -481,10 +488,10 @@ function SoundLane({ film, heard, perSecond, centred, edits, onSeek }: { film: F
       latest = Math.round(Math.max(0, Math.min(Math.max(0, track - 0.1), wanted)) * 100) / 100;
       edits.soundStart(latest, "trial");
     };
-    followPointer(event, move, () => {
+    followPointer(event, move, (_, dropped) => {
       setSliding(false);
       if (latest === null) onSeek(startX);
-      else edits?.soundStart(latest, "done");
+      else edits?.soundStart(latest, dropped ? "off" : "done");
     });
   };
   return (

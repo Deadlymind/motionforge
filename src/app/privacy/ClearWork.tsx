@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import type { Film } from "@/film/types";
 import { plural, t } from "@/i18n";
 import { readKey, removeKey, toast } from "@/kit";
-import { asideOf } from "@/kit/keep";
 import { Library } from "@/player/library";
 import { useLocale } from "@/use-locale";
 
@@ -20,11 +19,14 @@ export function ClearWork() {
       .catch(() => setKept(null));
   }, []);
   const clear = async () => {
-    // Work in two tabs leaves two versions.
-    const keys = ["editor", asideOf("editor"), "handover"];
-    await Promise.all([...keys.map((key) => removeKey(key).catch(() => undefined)), Library.clear()]);
+    if (await Library.inUse()) {
+      toast.error(t("A film is open in another tab."), { id: "clear", description: t("Close that tab first. Otherwise it would keep its film again.") });
+      return;
+    }
+    // The version of another tab goes with it.
+    await Promise.all([removeKey("editor").catch(() => undefined), removeKey("handover").catch(() => undefined), Library.clear()]);
     setKept(null);
-    toast.success(t("Your film, its pictures and its music were removed from this browser."));
+    toast.success(t("Your film, its pictures and its music were removed from this browser."), { id: "clear" });
   };
   return (
     <div className="clear-work" aria-live="polite">

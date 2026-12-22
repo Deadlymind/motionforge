@@ -2,6 +2,7 @@
 // shortcuts are made from this list.
 import { t } from "@/i18n";
 import type { Command } from "@/kit";
+import type { Listed } from "@/kit/commands";
 import { lengthOf } from "@/film/schedule";
 import type { Player } from "@/player/player";
 import type { Desk } from "./desk";
@@ -15,16 +16,21 @@ type View = {
   zoomBy: (factor: number) => void;
   /** Missing while the whole film is in view already. */
   fitAll?: () => void;
+  /** Missing while the camera is not being aimed. */
+  stopAiming?: () => void;
 };
 
-export function commandsOf(desk: Desk, player: Player, { playing, history, write, openExport, saveFrame, zoomBy, fitAll }: View): Command[] {
+/** What cannot be done at the moment stays in the sheet of shortcuts, so that its keys can be learnt. */
+const always = ({ when, run, ...command }: Command): Listed => (when === false ? { ...command, id: `${command.id}-later` } : { ...command, run });
+
+export function commandsOf(desk: Desk, player: Player, { playing, history, write, openExport, saveFrame, zoomBy, fitAll, stopAiming }: View): Listed[] {
   const { film, index, shot } = desk;
   const step = (by: number) => () => {
     player.pause();
     player.seek(player.time + by);
   };
   const last = film.shots.length - 1;
-  const of = (group: string, list: Command[]): Command[] => list.map((command) => ({ ...command, group }));
+  const of = (group: string, list: Command[]): Listed[] => list.map((command) => ({ ...always(command), group }));
   return [
     ...of(t("Play"), [
       { id: "play", title: playing ? t("Pause") : t("Play"), keys: "space", run: player.toggle },
@@ -50,6 +56,7 @@ export function commandsOf(desk: Desk, player: Player, { playing, history, write
       { id: "right", title: t("Move the shot right"), keys: "alt+arrowright", run: () => desk.move(1), when: index < last },
       { id: "write", title: t("Write the headline"), keys: "enter", run: write },
       { id: "aim", title: t("Aim the camera"), run: desk.aim, when: !!shot.picture },
+      { id: "aim-end", title: t("Finish aiming"), keys: "escape", run: () => stopAiming?.(), when: !!stopAiming },
       { id: "fit", title: t("Fit cuts to the beat"), run: desk.fit, when: desk.beats.length > 1 },
       { id: "card", title: t("Add a title card"), run: desk.addCard },
     ]),
@@ -68,5 +75,17 @@ export function commandsOf(desk: Desk, player: Player, { playing, history, write
       { id: "zoom-out", title: t("Zoom the timeline out"), keys: "-", run: () => zoomBy(1 / 1.5) },
       { id: "zoom-fit", title: t("Show the whole film"), run: () => fitAll?.(), when: !!fitAll },
     ]),
+    // The end of a clip and the frames of the camera listen for these themselves, while they have the focus.
+    ...[
+      { id: "edge-longer", title: t("Make the shot longer"), keys: "arrowright" },
+      { id: "edge-shorter", title: t("Make the shot shorter"), keys: "arrowleft" },
+      { id: "edge-second", title: t("In steps of one second"), keys: ["shift+arrowleft", "shift+arrowright"] },
+      { id: "edge-cut", title: t("Move only the cut"), keys: ["alt+arrowleft", "alt+arrowright"] },
+    ].map((command) => ({ ...command, group: t("On the end of a clip") })),
+    ...[
+      { id: "frame-move", title: t("Move the frame"), keys: ["arrowleft", "arrowright", "arrowup", "arrowdown"] },
+      { id: "frame-closer", title: t("Come closer"), keys: "plus" },
+      { id: "frame-away", title: t("Move away"), keys: "-" },
+    ].map((command) => ({ ...command, group: t("On a frame of the camera") })),
   ];
 }

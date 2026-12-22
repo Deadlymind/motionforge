@@ -8,11 +8,12 @@ import { explain } from "@/film/media-error";
 import { presented } from "@/film/sample";
 import { lengthOf } from "@/film/schedule";
 import { t } from "@/i18n";
-import { toast, useCommands } from "@/kit";
+import { toast } from "@/kit";
 import { saveFrame, useExport } from "@/output/use-export";
 import { Timeline } from "@/player/Timeline";
 import { useMedia, usePlayer, usePlaying, useShotIndex, useSupplies } from "@/player/use-player";
 import type { SongFacts } from "@/sound/facts";
+import { useLiveCommands } from "@/use-live-commands";
 import { useLocale } from "@/use-locale";
 import { Bar, type Keeping } from "./Bar";
 import { commandsOf } from "./commands";
@@ -107,7 +108,24 @@ export function Editor({ song }: { song: SongFacts }) {
       toast.error(t(explain(error, "The picture could not be saved.")));
     }
   };
-  useCommands(commandsOf(desk, player, { playing, history, write, openExport, saveFrame: () => void savePicture(1080), zoomBy, fitAll: scale === "fit" ? undefined : () => setScale("fit") }));
+  const stopAiming = () => {
+    // The frames go, and with them the focus.
+    const lost = document.activeElement?.closest(".aim");
+    setAiming(null);
+    if (lost) document.getElementById("tab-camera")?.focus();
+  };
+  useLiveCommands(
+    commandsOf(desk, player, {
+      playing,
+      history,
+      write,
+      openExport,
+      saveFrame: () => void savePicture(1080),
+      zoomBy,
+      fitAll: scale === "fit" ? undefined : () => setScale("fit"),
+      stopAiming: aiming === shot.id ? stopAiming : undefined,
+    }),
+  );
 
   const choose = (next: Tab) => {
     // On a phone a second tap puts the sheet away.

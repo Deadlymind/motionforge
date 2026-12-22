@@ -239,6 +239,8 @@ export class Library {
     const held = new Promise<void>((resolve) => {
       this.#release = resolve;
     });
+    // A page that is left may be put aside instead of being closed. It opens its film again when someone comes back.
+    window.addEventListener("pagehide", () => this.#release?.(), { once: true });
     void locksHere()
       ?.request(inUse, { mode: "shared" }, () => held)
       .catch(() => undefined);
@@ -251,6 +253,14 @@ export class Library {
       for (const id of gone) void removeKey(mediaKey(id)).catch(() => undefined);
       return ids.filter((id) => !gone.includes(id));
     }).catch(() => undefined);
+  }
+
+  /** True while a film is open in another tab, which would keep it again. */
+  static async inUse(): Promise<boolean> {
+    const locks = await locksHere()
+      ?.query()
+      .catch(() => undefined);
+    return !!locks?.held?.some(({ name }) => name === inUse);
   }
 
   /** Forgets every stored file. */

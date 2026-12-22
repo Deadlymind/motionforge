@@ -2,7 +2,7 @@
 // The start and the end frame of an aimed camera, and the spot its pointer
 // clicks, drawn over the shot at rest. All of them can be dragged and moved
 // with the keyboard, and the frames made larger and smaller.
-import { type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type RefObject, useRef } from "react";
+import { type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type RefObject, useEffect, useRef } from "react";
 import { aimAt, closest, frameOf, keepOn, middleOf, spotOf } from "@/film/camera";
 import type { Layout } from "@/film/layout";
 import { type Aim, type Aimed, clamp, type Spot } from "@/film/types";
@@ -29,6 +29,11 @@ export function AimFrames({ layout, camera, stage, onChange, onTap }: Props) {
   const latest = useRef(camera);
   latest.current = camera;
   const { picture } = layout;
+  const target = useRef<HTMLDivElement>(null);
+  // Someone who came here with the keyboard goes on with the frame that matters most.
+  useEffect(() => {
+    if (document.activeElement?.matches(":focus-visible:not(input, textarea)")) target.current?.focus({ preventScroll: true });
+  }, []);
 
   const change = (next: Aimed, phase: Phase) => {
     latest.current = next;
@@ -57,9 +62,9 @@ export function AimFrames({ layout, camera, stage, onChange, onTap }: Props) {
       moved = true;
       onMove({ x: ((next.clientX - from.x) * scale) / picture.width, y: ((next.clientY - from.y) * scale) / picture.height });
     };
-    followPointer(event, move, (last) => {
-      if (moved) onChange(latest.current, "done");
-      else if (last.type === "pointerup") onPress?.(last);
+    followPointer(event, move, (last, dropped) => {
+      if (moved) onChange(latest.current, dropped ? "off" : "done");
+      else if (!dropped) onPress?.(last);
     });
   };
 
@@ -81,7 +86,7 @@ export function AimFrames({ layout, camera, stage, onChange, onTap }: Props) {
     if (event.ctrlKey || event.metaKey || event.altKey || !(way || closer)) return;
     event.preventDefault();
     event.stopPropagation();
-    changeFrame(end, keepOn(layout, way ? { ...aim, x: aim.x + way.x * step, y: aim.y + way.y * step } : { ...aim, zoom: aim.zoom * (closer ?? 1) }), "done");
+    changeFrame(end, keepOn(layout, way ? { ...aim, x: aim.x + way.x * step, y: aim.y + way.y * step } : { ...aim, zoom: aim.zoom * (closer ?? 1) }), "step");
   };
 
   /** The part of the film a frame covers. A camera that sees more than the film has its frame at the edge of it. */
@@ -101,6 +106,7 @@ export function AimFrames({ layout, camera, stage, onChange, onTap }: Props) {
     return (
       <div
         key={end}
+        ref={end === "to" ? target : undefined}
         role="slider"
         tabIndex={0}
         className="aim-frame"
@@ -150,7 +156,7 @@ export function AimFrames({ layout, camera, stage, onChange, onTap }: Props) {
             event.preventDefault();
             event.stopPropagation();
             const step = event.shiftKey ? 0.05 : 0.005;
-            setSpot(spot.x + way.x * step, spot.y + way.y * step, "done");
+            setSpot(spot.x + way.x * step, spot.y + way.y * step, "step");
           }}
         >
           <svg viewBox="-2 -2 18 24" aria-hidden="true">

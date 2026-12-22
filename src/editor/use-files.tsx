@@ -140,9 +140,12 @@ export function useFiles({ library, film, shown, index, opened, attempt, tell, g
   };
 
   const replace = async (file: File) => {
+    // The playhead may move on while the picture is read.
+    const wanted = latest.current.film.shots[latest.current.index].id;
     const { good } = await read([file]);
-    if (!good.length) return;
-    const { film: now, index: at } = latest.current;
+    const { film: now } = latest.current;
+    const at = now.shots.findIndex(({ id }) => id === wanted);
+    if (!good.length || at < 0) return;
     // A title card that gets a picture moves its words out of the way.
     const room = now.shots[at].picture ? {} : ({ place: "Above", camera: { move: "Push in" } } as const);
     const [{ id, name, long }] = good;

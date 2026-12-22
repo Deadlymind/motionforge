@@ -92,7 +92,7 @@ function readBackdrop(value: unknown): Backdrop {
 /** Four sample screens. */
 const lastSample = 3;
 
-/** Checks a film from a file or from storage. `media` turns the name of a file into its id, or refuses. */
+/** Checks a film that comes out of a file. `media` turns the name of a file into its id, or refuses. */
 function readFilm(value: unknown, media: (name: string) => string): Film {
   const film = record(value);
   const look = record(film.look);

@@ -61,6 +61,23 @@ export function builtInTrack(): Promise<Track> {
 }
 export const builtInLength = songLength;
 
+/** The length that a sound file gives for itself. An hour of sound would fill the memory before anyone could say that it is too long. */
+const lengthOf = (file: Blob): Promise<number> =>
+  new Promise((resolve) => {
+    const probe = new Audio();
+    const address = URL.createObjectURL(file);
+    const done = () => {
+      clearTimeout(patience);
+      URL.revokeObjectURL(address);
+      resolve(Number.isFinite(probe.duration) ? probe.duration : 0);
+    };
+    const patience = setTimeout(done, 3000);
+    probe.onloadedmetadata = done;
+    probe.onerror = done;
+    probe.preload = "metadata";
+    probe.src = address;
+  });
+
 const opened = new WeakMap<Blob, Promise<Track>>();
 /** Decodes a sound file and studies it. */
 export function openTrack(file: Blob): Promise<Track> {
@@ -68,13 +85,16 @@ export function openTrack(file: Blob): Promise<Track> {
   if (known) return known;
   const track = (async (): Promise<Track> => {
     if (file.size > largestSound) throw new MediaError("Choose a file smaller than 65 MB.");
+    const wrongLength = () => new MediaError("Choose audio between 0.1 and 600 seconds long.");
+    // Some files are only about right about themselves. The exact length is known once they are decoded.
+    if ((await lengthOf(file)) > longestSound * 1.5) throw wrongLength();
     let buffer: AudioBuffer;
     try {
       buffer = await new OfflineAudioContext(2, 1, rate).decodeAudioData(await file.arrayBuffer());
     } catch {
       throw new MediaError("This browser cannot read that sound file. Try an MP3, M4A or WAV file.");
     }
-    if (buffer.duration < 0.1 || buffer.duration > longestSound) throw new MediaError("Choose audio between 0.1 and 600 seconds long.");
+    if (buffer.duration < 0.1 || buffer.duration > longestSound) throw wrongLength();
     const channels = Array.from({ length: Math.min(2, buffer.numberOfChannels) }, (_, index) => buffer.getChannelData(index).slice());
     const { peaks, rhythm } = read(
       await ask(

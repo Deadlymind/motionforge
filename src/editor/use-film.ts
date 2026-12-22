@@ -5,8 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isSample, sampleFilm } from "@/film/sample";
 import type { Film } from "@/film/types";
 import { plural, t } from "@/i18n";
-import { type Draft, type History, readKey, toast, useDraft, useHistory } from "@/kit";
-import { asideOf } from "@/kit/keep";
+import { asideOf, type Draft, type History, readKey, toast, useDraft, useHistory } from "@/kit";
 import { takeFilm } from "@/player/handover";
 import { Library, mediaOf } from "@/player/library";
 import type { Phase } from "@/player/Timeline";
@@ -149,7 +148,16 @@ export function useFilm(onOpen: (time: number) => void): Filing {
     reset(turned);
   }, [language]);
 
-  const { forget: drop } = draft;
+  // Some browsers bring a page back just as it was left. The film may have been cleared or changed elsewhere since then.
+  const { forget: drop, refused } = draft;
+  useEffect(() => {
+    if (refused) return;
+    const back = ({ persisted }: PageTransitionEvent) => {
+      if (persisted) location.reload();
+    };
+    window.addEventListener("pageshow", back);
+    return () => window.removeEventListener("pageshow", back);
+  }, [refused]);
   const forget = useCallback(() => {
     savedOnce.current = false;
     void drop();
@@ -158,7 +166,7 @@ export function useFilm(onOpen: (time: number) => void): Filing {
   const attempt = useCallback(
     (next: Film, phase: Phase) => {
       setTrial(phase === "trial" ? { of: present.current, film: plain(next) } : null);
-      if (phase === "done") set(plain(next));
+      if (phase === "done" || phase === "step") set(plain(next), phase === "step" ? phase : undefined);
     },
     [set],
   );

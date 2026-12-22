@@ -52,7 +52,12 @@ export function useExport() {
       if (result.soundMissing) toast.error(t("The video has no sound."), { description: t("This browser cannot encode sound. Chrome, Edge and Safari can.") });
     } catch (error) {
       if (wasStopped(error)) setJob({ state: "idle" });
-      else setJob({ state: "failed", why: explain(error, "The video could not be made. Try a smaller size or the other format.") });
+      else {
+        const why = explain(error, "The video could not be made. Try a smaller size or the other format.");
+        setJob({ state: "failed", why });
+        // The window of the export would say it, but nobody is looking at it.
+        if (!order.watched()) toast.error(t(why), { id: "export", duration: 15_000 });
+      }
     } finally {
       running.current = null;
     }
