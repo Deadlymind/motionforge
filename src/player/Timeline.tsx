@@ -240,7 +240,7 @@ export function Timeline({ player, film, supplies, heard, scale, onScale, measur
         if (event.key !== " " || !edits || (event.target as Element).closest(".tl-silence")) return;
         event.preventDefault();
         event.stopPropagation();
-        player.toggle();
+        if (!event.repeat) player.toggle();
       }}
       onKeyUp={(event) => {
         // Some browsers press a button when the key comes up again.

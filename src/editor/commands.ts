@@ -20,7 +20,7 @@ type View = {
   stopAiming?: () => void;
 };
 
-/** What cannot be done at the moment stays in the sheet of shortcuts, so that its keys can be learnt. */
+/** What cannot be done at the moment stays in the sheet of shortcuts, also when a clip or a frame of the camera has a use of its own for the same key. */
 const always = ({ when, run, ...command }: Command): Listed => (when === false ? { ...command, id: `${command.id}-later` } : { ...command, run });
 
 export function commandsOf(desk: Desk, player: Player, { playing, history, write, openExport, saveFrame, zoomBy, fitAll, stopAiming }: View): Listed[] {

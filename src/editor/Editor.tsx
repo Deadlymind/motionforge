@@ -8,12 +8,11 @@ import { explain } from "@/film/media-error";
 import { presented } from "@/film/sample";
 import { lengthOf } from "@/film/schedule";
 import { t } from "@/i18n";
-import { toast } from "@/kit";
+import { toast, useCommands } from "@/kit";
 import { saveFrame, useExport } from "@/output/use-export";
 import { Timeline } from "@/player/Timeline";
 import { useMedia, usePlayer, usePlaying, useShotIndex, useSupplies } from "@/player/use-player";
 import type { SongFacts } from "@/sound/facts";
-import { useLiveCommands } from "@/use-live-commands";
 import { useLocale } from "@/use-locale";
 import { Bar, type Keeping } from "./Bar";
 import { commandsOf } from "./commands";
@@ -114,7 +113,7 @@ export function Editor({ song }: { song: SongFacts }) {
     setAiming(null);
     if (lost) document.getElementById("tab-camera")?.focus();
   };
-  useLiveCommands(
+  useCommands(
     commandsOf(desk, player, {
       playing,
       history,

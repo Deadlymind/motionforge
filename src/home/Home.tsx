@@ -11,7 +11,7 @@ import { isSample, presented, sampleFilm } from "@/film/sample";
 import { cue, lengthOf } from "@/film/schedule";
 import type { Film, Format, Spot } from "@/film/types";
 import { t } from "@/i18n";
-import { toast, useIntake } from "@/kit";
+import { toast, useCommands, useIntake } from "@/kit";
 import { leaveFilm } from "@/player/handover";
 import { type LeftOut, tellLeftOut } from "@/player/left-out";
 import { Library } from "@/player/library";
@@ -19,7 +19,6 @@ import { layoutOn, pageNow } from "@/player/locate";
 import { useMedia, usePlayer, usePlaying, useSupplies, useVisible } from "@/player/use-player";
 import type { SongFacts } from "@/sound/facts";
 import { builtInTrack } from "@/sound/tracks";
-import { useLiveCommands } from "@/use-live-commands";
 import { useLocale } from "@/use-locale";
 import { Beat } from "./Beat";
 import { Delivery } from "./Delivery";
@@ -184,7 +183,7 @@ export function Home({ song }: { song: SongFacts }) {
     });
   };
 
-  useLiveCommands([
+  useCommands([
     { id: "play", title: playing ? t("Pause") : t("Play"), group: t("Film"), keys: "space", run: toggle, when: heroSeen },
     { id: "back", title: t("Step back"), group: t("Film"), keys: "arrowleft", run: () => step(-0.1), when: heroSeen, onlyKeys: true },
     { id: "forward", title: t("Step forward"), group: t("Film"), keys: "arrowright", run: () => step(0.1), when: heroSeen, onlyKeys: true },
