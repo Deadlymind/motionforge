@@ -94,8 +94,13 @@ body {
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
 }
+/* Accents need lines further apart. Smaller letters keep a heading as high as in English. */
 html:not([lang="en"]) {
+  --narrow: 0.9;
   --loose: 0.12;
+}
+html:is([lang="ja"], [lang="ko"], [lang="zh"]) {
+  --narrow: 0.78;
 }
 html:is([lang="ar"], [lang="ur"], [lang="hi"], [lang="bn"]) {
   --narrow: 0.62;
@@ -125,6 +130,19 @@ main {
   font-weight: 900;
   line-height: calc(0.92 + var(--loose));
   text-wrap: balance;
+}
+/* Its letters have the size that the page asks for, and in other languages at most the one at which the longest word fits. */
+.heading {
+  width: 100%;
+  container-type: inline-size;
+}
+.heading > span {
+  display: block;
+  font-size: var(--size);
+}
+html:not([lang="en"]) .heading > span {
+  font-size: min(var(--narrow) * var(--size), 100cqi / var(--widest));
+  hyphens: manual;
 }
 :where(p) {
   text-wrap: pretty;

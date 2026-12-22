@@ -8,44 +8,73 @@
     background: #1d1f23;
     color: #f1f1ec;
   }
+  /* The text fills its place in every language: the size is the largest at which the longest of the balanced lines fits. */
   .card-text {
+    box-sizing: border-box;
     display: flex;
     align-items: center;
     width: 1100px;
-    height: 300px;
-    margin: 22px 50px 0;
-    font: 900 104px/0.94 var(--display);
+    height: 326px;
+    margin: 0 50px;
+    padding-top: 18px;
+    font: 900 126px/1.06 var(--display);
     text-wrap: balance;
   }
-  html:is([lang="en"], [lang="de"], [lang="id"]) .card-text {
-    font-size: 126px;
+  /* No letter of the first line reaches below it, so the lines may stand closer. */
+  html:is([lang="en"], [lang="de"]) .card-text {
+    line-height: 0.95;
+  }
+  html[lang="de"] .card-text {
+    font-size: 118px;
+  }
+  html[lang="tr"] .card-text {
+    font-size: 116px;
+  }
+  html:is([lang="fr"], [lang="pt"]) .card-text {
+    font-size: 114px;
+  }
+  html[lang="pl"] .card-text {
+    font-size: 112px;
+  }
+  html[lang="es"] .card-text {
+    font-size: 108px;
   }
   html[lang="it"] .card-text {
-    font-size: 96px;
+    font-size: 102px;
+  }
+  html[lang="nl"] .card-text {
+    font-size: 88px;
   }
   html[lang="vi"] .card-text {
-    font-size: 116px;
-    line-height: 1.1;
+    font-size: 120px;
+    line-height: 1.16;
   }
   html:is([lang="ru"], [lang="uk"]) .card-text {
-    font-size: 88px;
-    line-height: 1.05;
+    font-size: 96px;
+    line-height: 1.1;
   }
   html:is([lang="ja"], [lang="ko"], [lang="zh"]) .card-text {
-    font-size: 84px;
+    font-size: 96px;
     line-height: 1.24;
+  }
+  html[lang="ja"] .card-text {
+    font-size: 82px;
     word-break: auto-phrase;
   }
   html[lang="ko"] .card-text {
+    font-size: 104px;
     word-break: keep-all;
   }
-  html[lang="zh"] .card-text {
-    font-size: 96px;
-  }
-  html:is([lang="ar"], [lang="hi"], [lang="bn"], [lang="ur"]) .card-text {
+  html:is([lang="ar"], [lang="ur"], [lang="hi"], [lang="bn"]) .card-text {
     font-family: "Loadout Script", system-ui, sans-serif;
-    font-size: 86px;
+    font-size: 98px;
     line-height: 1.4;
+  }
+  html[lang="ar"] .card-text {
+    font-size: 86px;
+  }
+  html[lang="ur"] .card-text {
+    font-size: 74px;
   }
   /* The timeline of the film runs from left to right in every language. */
   .card-line {

@@ -7,7 +7,7 @@ import { aimAt } from "@/film/camera";
 import { aimedCamera, changeCamera, type Found } from "@/film/edit";
 import { explain } from "@/film/media-error";
 import { kindOf, wholePage } from "@/film/page";
-import { presented, sampleFilm } from "@/film/sample";
+import { isSample, presented, sampleFilm } from "@/film/sample";
 import { cue, lengthOf } from "@/film/schedule";
 import type { Film, Format, Spot } from "@/film/types";
 import { t } from "@/i18n";
@@ -142,8 +142,18 @@ export function Home({ song }: { song: SongFacts }) {
         action: {
           label: t("Undo"),
           onClick: () => {
-            setFilm(before);
-            setTouched(touched);
+            // Only the pictures go back. What has been written or aimed since then stays.
+            const now = latest.current;
+            const next: Film = {
+              ...now,
+              look: { ...now.look, frame: before.look.frame },
+              shots: now.shots.map((shot, index) => {
+                const { picture, name, page } = before.shots[index];
+                return { ...shot, picture, name, page };
+              }),
+            };
+            setFilm(next);
+            setTouched(!isSample(next));
           },
         },
       });

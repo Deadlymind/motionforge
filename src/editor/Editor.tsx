@@ -35,7 +35,7 @@ export function Editor({ song }: { song: SongFacts }) {
   const language = useLocale();
   const seekLater = useRef<(time: number) => void>(() => undefined);
   const filing = useFilm((time) => requestAnimationFrame(() => seekLater.current(time)));
-  const { library, history, film, attempt, booted, draft, loose, kept, changedAt } = filing;
+  const { library, history, film, attempt, tell, booted, draft, loose, kept, changedAt } = filing;
   // biome-ignore lint/correctness/useExhaustiveDependencies: the headlines follow the language
   const shown = useMemo(() => presented(film), [film, language]);
   const length = lengthOf(film.shots);
@@ -85,7 +85,7 @@ export function Editor({ song }: { song: SongFacts }) {
   };
   const soundtrack = useSoundtrack({ film, length, library, player, song, booted });
   const { heard, lost, beats } = soundtrack;
-  const files = useFiles({ library, film, shown, index, opened: filing.opened, attempt, goTo: (to, of) => visit(player, of, to), undo: history.undo });
+  const files = useFiles({ library, film, shown, index, opened: filing.opened, attempt, tell, goTo: (to, of) => visit(player, of, to) });
   const desk = useDesk({ filing, files, soundtrack, player, shown, index, supplies, snap, setSnap, write, setAiming: aimAt, announce: setNews });
 
   // Aiming ends when the film moves on.

@@ -41,10 +41,12 @@ html:not([lang="en"]) .first {
   background: var(--panel);
 }
 .bay h1 {
+  --size: clamp(56px, min(7.4vw - 14px, 11.4svh), 150px);
+  line-height: calc(0.95 + var(--loose));
+}
+.bay h1 > span {
   /* Room for the letters that hang below the last line: the panel under it has a ground of its own. */
   padding-bottom: 0.12em;
-  font-size: calc(var(--narrow) * clamp(56px, min(7.4vw - 14px, 11.4svh), 150px));
-  line-height: calc(0.95 + var(--loose));
   letter-spacing: -0.008em;
 }
 .bay-words {
@@ -167,7 +169,7 @@ html:not([lang="en"]) .first {
   background: var(--panel);
 }
 :is(.shapes, .beat, .moves, .delivery) h2 {
-  font-size: calc(var(--narrow) * clamp(50px, 6.2vw, 104px));
+  --size: clamp(50px, 6.2vw, 104px);
   line-height: calc(0.93 + var(--loose));
 }
 :is(.shapes-head, .beat-words, .moves-head, .delivery-head) > p {
@@ -456,8 +458,10 @@ html:not([lang="en"]) .first {
     padding: 20px var(--margin) 18px;
   }
   .bay h1 {
+    --size: clamp(50px, 12vw, 104px);
+  }
+  .bay h1 > span {
     padding-bottom: 0;
-    font-size: calc(var(--narrow) * clamp(50px, 12vw, 104px));
   }
   /* What the part under the playhead is about, and the one thing to do next, stay in reach while the film is on screen. */
   .bay-words {
@@ -503,7 +507,7 @@ html:not([lang="en"]) .first {
 @media (max-width: 600px) {
   /* Two lines, so that the whole timeline fits on the first screen as well. */
   .bay h1 {
-    font-size: calc(var(--narrow) * min(13.1vw, 76px));
+    --size: min(13.1vw, 76px);
   }
   .bay-title {
     padding: 15px var(--margin) 14px;

@@ -3,6 +3,7 @@
 // It is easier to hear than to explain.
 import { FileUp, Music, Pause, Play } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Heading } from "@/app/Heading";
 import { explain } from "@/film/media-error";
 import type { Supplies } from "@/film/paint";
 import { beatsInFilm, fitToBeats, lengthOf, startsOf } from "@/film/schedule";
@@ -121,7 +122,9 @@ export function Beat({ song, supplies, onPlay }: { song: SongFacts; supplies: Su
   return (
     <section ref={place} className="beat" aria-labelledby="beat-title">
       <div className="beat-words">
-        <h2 id="beat-title">Hear where to cut</h2>
+        <Heading level={2} id="beat-title">
+          Hear where to cut
+        </Heading>
         <p>Twelve shots, first as they came, then on the beat. The beats are found in the sound itself, so it works with your music too.</p>
         <fieldset className="beat-switch" aria-label={t("Where the cuts are")}>
           <button type="button" className="key" aria-pressed={!fitted} onClick={() => setFitted(false)}>

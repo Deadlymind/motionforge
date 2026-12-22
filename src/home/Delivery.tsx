@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { Heading } from "@/app/Heading";
 import { t } from "@/i18n";
 import { codecFor, type Container, containers, presets, sizeFor, soundCodecFor } from "@/output/presets";
 import { useLocale } from "@/use-locale";
@@ -32,7 +33,9 @@ export function Delivery({ onOpen, leaving }: { onOpen: () => void; leaving: boo
   return (
     <section className="delivery" aria-labelledby="delivery-title">
       <div className="delivery-head">
-        <h2 id="delivery-title">What goes in, what comes out</h2>
+        <Heading level={2} id="delivery-title">
+          What goes in, what comes out
+        </Heading>
         <p>There is no server behind this page. The film is made by the browser you are reading this in, so what comes out depends on it.</p>
         <a
           href="/editor/"

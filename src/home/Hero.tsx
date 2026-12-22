@@ -1,6 +1,7 @@
 "use client";
 import { ImagePlus, Pause, PencilLine, Play, Volume2, VolumeX } from "lucide-react";
 import { type MouseEvent, type RefObject, useEffect, useId, useRef, useState } from "react";
+import { Heading } from "@/app/Heading";
 import { changeText } from "@/film/edit";
 import type { Supplies } from "@/film/paint";
 import { cue, lengthOf } from "@/film/schedule";
@@ -108,7 +109,7 @@ export function Hero({ place, film, player, supplies, song, onFilm, onAim, onTog
         <First format="16:9" eager />
       </div>
       <div className="bay-title">
-        <h1>Make a film of your screenshots</h1>
+        <Heading level={1}>Make a film of your screenshots</Heading>
       </div>
       <div className="bay-words">
         <ol className="bay-parts">

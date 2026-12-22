@@ -36,11 +36,10 @@ type Needs = Pick<Desk, "shown" | "index" | "supplies" | "snap" | "setSnap"> & {
 };
 
 export function useDesk({ filing, files, soundtrack, player, shown, index, supplies, snap, setSnap, write, setAiming, announce }: Needs): Desk {
-  const { film, attempt, history, forget } = filing;
-  const { set, undo } = history;
+  const { film, attempt, tell, forget } = filing;
+  const { set } = filing.history;
   const { beats } = soundtrack;
   const shot = film.shots[index];
-  const back = () => ({ label: t("Undo"), onClick: undo });
   const edit = useCallback((change: (film: Film) => Film, label?: string) => set((now) => change(now), label), [set]);
 
   /** Says so when not one more shot fits. */
@@ -63,7 +62,7 @@ export function useDesk({ filing, files, soundtrack, player, shown, index, suppl
     const next = { ...film, shots };
     attempt(next, "done");
     visit(player, next, index);
-    toast.success(shots.length === 1 ? t("The film ends on a beat.") : plural(shots.length - 1, "{count} cut is on the beat.", "All {count} cuts are on the beat."), { id: "beat", action: back() });
+    tell("beat", shots.length === 1 ? t("The film ends on a beat.") : plural(shots.length - 1, "{count} cut is on the beat.", "All {count} cuts are on the beat."));
   };
 
   return {
@@ -146,21 +145,20 @@ export function useDesk({ filing, files, soundtrack, player, shown, index, suppl
     useBuiltIn: () => edit((now) => ({ ...now, sound: { media: null, name: "", volume: 70, start: 0, fade: true } })),
     removeSound: () => {
       edit((now) => ({ ...now, sound: null }));
-      // What they say is about music that is gone.
+      // It is about music that is gone.
       toast.dismiss("music");
-      toast.dismiss("beat");
     },
     startNew: () => {
       attempt({ ...filmOf([titleCard("")], false), format: film.format }, "done");
       player.seek(0);
       write();
-      toast.success(t("A new film with one title card."), { id: "opened", description: t("Write its headline, or drop in your screenshots."), action: back() });
+      tell("opened", t("A new film with one title card."), t("Write its headline, or drop in your screenshots."));
     },
     startSample: () => {
       attempt(sampleFilm(), "done");
       forget();
       player.seek(0);
-      if (!isSample(film)) toast.success(t("The sample film is open."), { id: "opened", action: { label: t("Undo"), onClick: () => attempt(film, "done") } });
+      if (!isSample(film)) tell("opened", t("The sample film is open."));
     },
   };
 }

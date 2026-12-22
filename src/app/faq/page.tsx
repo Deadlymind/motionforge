@@ -1,3 +1,4 @@
+import { Heading } from "../Heading";
 import { pageMetadata, product } from "../product";
 import "../pages.css";
 
@@ -24,7 +25,7 @@ export default function Page() {
         {JSON.stringify({ "@context": "https://schema.org", "@type": "FAQPage", mainEntity: items.map(([name, text]) => ({ "@type": "Question", name, acceptedAnswer: { "@type": "Answer", text } })) })}
       </script>
       <header>
-        <h1>FAQ</h1>
+        <Heading level={1}>FAQ</Heading>
         <p>Is your question missing here? Ask it on GitHub, where everyone can see the answer.</p>
         <a href={`${product.source}/issues`} target="_blank" rel="noreferrer" className="key">
           Ask on GitHub

@@ -20,6 +20,8 @@ export type Filing = {
   /** With the change that is under way. */
   film: Film;
   attempt: (film: Film, phase: Phase) => void;
+  /** Says what has just been done to the film, with a button that takes it back. */
+  tell: (id: string, news: string, description?: string) => void;
   /** Resolves when the kept film has been opened. */
   opened: Promise<void>;
   booted: boolean;
@@ -77,7 +79,7 @@ export function useFilm(onOpen: (time: number) => void): Filing {
     return { open, opened };
   });
   const started = useRef(false);
-  const { reset, set } = history;
+  const { reset, set, undo } = history;
   const opening = useRef(onOpen);
   useEffect(() => {
     opening.current = onOpen;
@@ -100,7 +102,7 @@ export function useFilm(onOpen: (time: number) => void): Filing {
       gate.open();
       const missing = now ? lost.filter((id) => mediaOf(now).includes(id)).length : 0;
       if (missing) toast.error(plural(missing, "{count} file of this film is no longer on this device.", "{count} files of this film are no longer on this device."), { description: t("Browsers clear their storage when space runs out. The empty places in the film show where to add them again."), duration: 12_000 });
-      else if (parcel && last) toast.success(t("The film from the home page is open."), { id: "opened", action: { label: t("Back to my last film"), onClick: () => reset(last) }, duration: 9000 });
+      else if (parcel && last) toast.success(t("The film from the home page is open."), { id: "opened", action: { label: t("Back to my last film"), onClick: () => set(last) }, duration: 9000 });
       void library.tidy([last, parcel?.film].filter((one) => !!one));
     })().catch(() => {
       setBooted(true);
@@ -131,6 +133,26 @@ export function useFilm(onOpen: (time: number) => void): Filing {
     [set],
   );
 
+  // The button takes back the last step. When the film changes once more, that is another one, and the message goes.
+  const told = useRef<{ id: string; about: Film | null } | null>(null);
+  const tell = useCallback(
+    (id: string, news: string, description?: string) => {
+      if (told.current && told.current.id !== id) toast.dismiss(told.current.id);
+      told.current = { id, about: null };
+      toast.success(news, { id, description, action: { label: t("Undo"), onClick: undo } });
+    },
+    [undo],
+  );
+  useEffect(() => {
+    const { current } = told;
+    if (!current) return;
+    if (!current.about) current.about = history.value;
+    else if (current.about !== history.value) {
+      toast.dismiss(current.id);
+      told.current = null;
+    }
+  }, [history.value]);
+
   const changedAt = useMemo(() => (history.value === untouched.current ? 0 : Date.now()), [history.value]);
-  return { library, history, film, attempt, opened: gate.opened, booted, draft, forget, loose, kept: holds && library.keeps, changedAt };
+  return { library, history, film, attempt, tell, opened: gate.opened, booted, draft, forget, loose, kept: holds && library.keeps, changedAt };
 }

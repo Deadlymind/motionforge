@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { Heading } from "@/app/Heading";
 import { longSample } from "@/film/footage";
 import { wholePage } from "@/film/page";
 import { paintFilm, type Supplies } from "@/film/paint";
@@ -44,7 +45,9 @@ export function Moves({ supplies }: { supplies: Supplies | null }) {
   return (
     <section className="moves" aria-labelledby="moves-title">
       <div className="moves-head">
-        <h2 id="moves-title">Moves for still pictures</h2>
+        <Heading level={2} id="moves-title">
+          Moves for still pictures
+        </Heading>
         <p>How the camera travels over a picture, and how the next shot comes in. Point at a strip or tap it, and it runs.</p>
       </div>
       <Strips moves={cameras} supplies={supplies} name="Camera moves" />

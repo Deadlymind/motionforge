@@ -1,3 +1,4 @@
+import { Heading } from "../Heading";
 import { pageMetadata } from "../product";
 import { Combination } from "./Combination";
 import { Steps } from "./Steps";
@@ -43,7 +44,7 @@ export default function Page() {
   return (
     <article className="sheet guide">
       <header>
-        <h1>How it works</h1>
+        <Heading level={1}>How it works</Heading>
         <p>A film is a row of shots. The playhead stands on one of them, and that is the one you change.</p>
         <a href="/editor/" className="key main">
           Open editor

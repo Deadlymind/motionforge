@@ -13,7 +13,7 @@ import { plural, t } from "@/i18n";
 import { fileName, save, toast, useIntake } from "@/kit";
 import { type LeftOut, tellLeftOut } from "@/player/left-out";
 import type { Library } from "@/player/library";
-import type { Phase } from "@/player/Timeline";
+import type { Filing } from "./use-film";
 import { usePicker } from "./use-picker";
 
 const pictures = ".png,.jpg,.jpeg,.webp,.avif,.gif,.bmp,image/*";
@@ -29,9 +29,9 @@ type Needs = {
   index: number;
   /** Resolves when the kept film is on the desk. Files that come earlier wait for it. */
   opened: Promise<void>;
-  attempt: (film: Film, phase: Phase) => void;
+  attempt: Filing["attempt"];
+  tell: Filing["tell"];
   goTo: (index: number, film: Film) => void;
-  undo: () => void;
 };
 export type Files = {
   /** Hidden file fields. */
@@ -43,15 +43,14 @@ export type Files = {
   saveProject: () => void;
 };
 
-export function useFiles({ library, film, shown, index, opened, attempt, goTo, undo }: Needs): Files {
+export function useFiles({ library, film, shown, index, opened, attempt, tell, goTo }: Needs): Files {
   const latest = useRef({ film, index });
   latest.current = { film, index };
-  const back = () => ({ label: t("Undo"), onClick: undo });
 
-  /** Reads pictures one by one. A bad one is left out, the others stay. */
-  const read = async (files: readonly File[]): Promise<{ good: Found[]; tall: boolean }> => {
+  /** Reads pictures one by one. A bad one is left out, the others stay. One message names all that cannot be used. */
+  const read = async (files: readonly File[], unused: readonly LeftOut[] = []): Promise<{ good: Found[]; tall: boolean }> => {
     const good: Found[] = [];
-    const bad: LeftOut[] = [];
+    const bad = [...unused];
     let tall = 0;
     for (const file of files.slice(0, mostShots)) {
       try {
@@ -95,15 +94,10 @@ export function useFiles({ library, film, shown, index, opened, attempt, goTo, u
             sound = null;
           });
       }
-      const before = latest.current.film;
       const named = { ...next, sound, title: next.title || file.name.replace(/\.[^.]+$/, "").slice(0, 80) };
       attempt(named, "done");
       goTo(0, named);
-      toast.success(t("{name} is open.", { name: file.name }), {
-        id: "opened",
-        description: next.sound && !sound ? t("Its music was left out, because this browser cannot read that file.") : undefined,
-        action: { label: t("Undo"), onClick: () => attempt(before, "done") },
-      });
+      tell("opened", t("{name} is open.", { name: file.name }), next.sound && !sound ? t("Its music was left out, because this browser cannot read that file.") : undefined);
     } catch (error) {
       toast.error(t(explain(error, "This file is damaged or is not a MotionForge project.")));
     }
@@ -112,11 +106,16 @@ export function useFiles({ library, film, shown, index, opened, attempt, goTo, u
   const take = async (files: readonly File[]) => {
     await opened;
     const project = files.find(isProject);
-    if (project) return open(project);
     const music = files.find(isSound);
+    /** Files that were dropped along with the one that is used. */
+    const others = (among: readonly File[], used: File | undefined, why: string): LeftOut[] => among.filter((file) => file !== used).map(({ name }) => ({ name, why }));
+    if (project) {
+      tellLeftOut(others(files, project, "A project is opened on its own."));
+      return open(project);
+    }
     const images = files.filter((file) => !isSound(file));
     const sound = music && (await listen(music, !images.length));
-    const { good, tall } = await read(images);
+    const { good, tall } = await read(images, others(files.filter(isSound), music, "A film has one soundtrack."));
     if (!good.length && !sound) return;
     const { film: now, index: at } = latest.current;
     let refused = Math.max(0, images.length - mostShots);
@@ -125,7 +124,7 @@ export function useFiles({ library, film, shown, index, opened, attempt, goTo, u
       const own = filmOf(good.map(shotOf), tall, sound ?? now.sound);
       attempt(own, "done");
       goTo(0, own);
-      toast.success(plural(good.length, "Your film has {count} shot.", "Your film has {count} shots."), { id: "added", description: t("The sample film made room for it."), action: back() });
+      tell("added", plural(good.length, "Your film has {count} shot.", "Your film has {count} shots."), t("The sample film made room for it."));
     } else {
       const { film: next, left } = insertShots(
         now,

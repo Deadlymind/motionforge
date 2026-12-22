@@ -1,5 +1,6 @@
 "use client";
 import type { RefObject } from "react";
+import { Heading } from "@/app/Heading";
 import { ratioOf } from "@/film/layout";
 import type { Supplies } from "@/film/paint";
 import { type Film, type Format, formats } from "@/film/types";
@@ -21,7 +22,9 @@ export function Shapes({ place, film, player, supplies, onOpen }: { place: RefOb
   return (
     <section ref={place} className="shapes" aria-labelledby="shapes-title">
       <div className="shapes-head">
-        <h2 id="shapes-title">One film, four shapes</h2>
+        <Heading level={2} id="shapes-title">
+          One film, four shapes
+        </Heading>
         <p>The words and the picture are set again for each shape, so nothing is cut off and nothing has to be made twice. Choose one to open the film in that shape.</p>
       </div>
       <ul className="shapes-row">

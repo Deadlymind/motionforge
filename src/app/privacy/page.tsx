@@ -1,3 +1,4 @@
+import { Heading } from "../Heading";
 import { pageMetadata } from "../product";
 import { ClearWork } from "./ClearWork";
 import "../pages.css";
@@ -8,7 +9,7 @@ export default function Page() {
   return (
     <article className="sheet privacy">
       <header>
-        <h1>Privacy</h1>
+        <Heading level={1}>Privacy</Heading>
         <p>The cutting room is your browser. Nothing you bring here leaves it unless you save it.</p>
       </header>
       <div className="policy">

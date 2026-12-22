@@ -1,3 +1,4 @@
+import { Heading } from "./Heading";
 import "./pages.css";
 
 export const metadata = {
@@ -11,7 +12,7 @@ export default function NotFound() {
         <path d="M0 0 160 90M160 0 0 90" vectorEffect="non-scaling-stroke" />
       </svg>
       <div>
-        <h1>Page not found</h1>
+        <Heading level={1}>Page not found</Heading>
         <p>It may have ended up on the cutting-room floor. The rest of the film is still here.</p>
         <div className="offline-links">
           <a href="/editor/" className="key main">

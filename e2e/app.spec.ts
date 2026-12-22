@@ -194,8 +194,11 @@ test.describe("the film on the home page", () => {
     await expect.poll(async () => near(await colourAt(page, ".bay-screen canvas", 0.5, 0.7), itsTop, 6)).toBe(true);
     for (const key of ["Shift+ArrowRight", "Shift+ArrowRight", "ArrowRight", "ArrowRight", "ArrowRight", "ArrowRight"]) await page.locator("body").press(key);
     await expect.poll(async () => near(await colourAt(page, ".bay-screen canvas", 0.5, 0.7), itsEnd, 6)).toBe(true);
+    // The pictures can be taken back, and what was written since then stays.
+    await page.getByLabel("Headline", { exact: true }).fill("Written later");
     await page.locator(".k-toasts").getByRole("button", { name: "Undo" }).last().click();
     await expect.poll(async () => near(await colourAt(page, ".bay-screen canvas", 0.5, 0.7), [20, 60, 200], 6)).toBe(true);
+    await expect(page.getByLabel("Headline", { exact: true })).toHaveValue("Written later");
     await page.getByRole("link", { name: "Open this film in the editor" }).click();
     await page.waitForURL("**/editor/");
     await expect(clips(page).first()).toContainText("blue.png");
@@ -334,9 +337,18 @@ test.describe("the editor", () => {
     await expect.poll(async () => Number(await edge.getAttribute("aria-valuenow"))).toBeCloseTo(caught - 0.9, 2);
     // One click puts everything back on the beat.
     await page.getByRole("button", { name: "Fit cuts to the beat" }).click();
-    await expect(page.getByText("All 8 cuts are on the beat.")).toBeVisible();
+    const message = page.getByText("All 8 cuts are on the beat.");
+    await expect(message).toBeVisible();
     const fitted = Number(await edge.getAttribute("aria-valuenow"));
     expect(Math.abs(fitted * 2 - Math.round(fitted * 2))).toBeLessThan(0.03);
+    // The message takes back exactly that, and is gone as soon as something else has happened.
+    await page.locator(".k-toasts").getByRole("button", { name: "Undo" }).click();
+    await expect.poll(async () => Number(await edge.getAttribute("aria-valuenow"))).toBeCloseTo(caught - 0.9, 2);
+    await page.getByRole("button", { name: "Fit cuts to the beat" }).click();
+    await expect(message).toBeVisible();
+    await page.getByRole("button", { name: "Duplicate", exact: true }).click();
+    await expect(clips(page)).toHaveCount(10);
+    await expect(message).toBeHidden();
   });
 
   test("aims the camera at a point of the picture", async ({ page }) => {
@@ -558,8 +570,9 @@ test.describe("the editor", () => {
     await openEditor(page);
     const chooser = page.waitForEvent("filechooser");
     await page.getByRole("button", { name: "Add screenshots" }).first().click();
-    await (await chooser).setFiles([png(900, 600, () => [30, 120, 60, 255], "green.png"), png(900, 600, () => [30, 60, 160, 255], "blue.png"), wav(4)]);
+    await (await chooser).setFiles([png(900, 600, () => [30, 120, 60, 255], "green.png"), png(900, 600, () => [30, 60, 160, 255], "blue.png"), wav(4), { ...wav(1), name: "spare.wav" }]);
     await expect(clips(page)).toHaveCount(2);
+    await expect(page.getByText("spare.wav was left out.")).toBeVisible();
     await expect(page.locator(".bar-state")).toHaveAttribute("data-state", "saved");
     expect(await loseFiles(page)).toBe(3);
     await page.reload();
@@ -756,7 +769,7 @@ test.describe("the editor", () => {
     await page.getByRole("button", { name: "2", exact: true }).click();
     const edge = page.getByRole("slider", { name: "End of shot 3", exact: true });
     await expect.poll(async () => Number(await edge.getAttribute("aria-valuenow"))).toBeCloseTo(0.8, 1);
-    await page.getByRole("button", { name: "Show the whole film" }).isDisabled();
+    await expect(page.getByRole("button", { name: "Show the whole film" })).toBeDisabled();
     await shoot(page, "editor-own-music");
     await page.getByRole("button", { name: "Remove soundtrack" }).click();
     await expect(page.locator(".tl-silence")).toBeVisible();
@@ -913,4 +926,72 @@ test("reads from right to left", async ({ page }) => {
       await shoot(page, `${name}-${lang}`);
     }
   }
+});
+
+/** Every text of a page, written or hidden in a label. */
+const textsOf = (page: Page) =>
+  page.evaluate(() => {
+    const found = new Set<string>();
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (node instanceof Element) for (const name of ["aria-label", "title", "placeholder"]) found.add(node.getAttribute(name) ?? "");
+      else if (!node.parentElement?.matches("script, style")) found.add(node.nodeValue ?? "");
+    }
+    return [...found].map((text) => text.replace(/\s+/g, " ").trim()).filter(Boolean);
+  });
+/** Texts that need more room than they have, or stand outside of it. */
+const squeezed = (page: Page) =>
+  page.evaluate(() =>
+    [...document.querySelectorAll<HTMLElement>("h1, h2, h3, button, label, legend, a, dt, dd, p, summary")]
+      .filter((element) => element.clientWidth > 1 && element.scrollWidth > element.clientWidth + 1 && !element.closest(".tl, .unseen, .deck-tools"))
+      .map((element) => `${element.tagName.toLowerCase()} ${element.innerText.slice(0, 50)}: ${element.scrollWidth} in ${element.clientWidth}`),
+  );
+
+test("holds with the long words of other languages", async ({ page }) => {
+  test.setTimeout(150_000);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  // Every word is half as long again. That is more than German or Russian need.
+  const words: Record<string, string> = {};
+  const learn = async () => {
+    for (const text of await textsOf(page)) words[text] = text.replace(/\p{L}{4,}/gu, (word) => word + word.slice(1, 1 + Math.ceil(word.length / 2)));
+  };
+  await page.route("**/locales/de.json*", (route) => route.fulfill({ json: words }));
+  const wrong: string[] = [];
+  const check = async (name: string) => {
+    await settle(page, 350);
+    for (const found of [...(await overflow(page)), ...(await squeezed(page))]) wrong.push(`${name}: ${found}`);
+    await shoot(page, `long-${name}`);
+  };
+  for (const [name, address] of [
+    ["home", "/"],
+    ["guide", "/guide/"],
+    ["faq", "/faq/"],
+    ["privacy", "/privacy/"],
+    ["editor", "/editor/"],
+  ]) {
+    await page.setViewportSize(sizes.desktop);
+    await page.goto(`${address}?lang=en`);
+    await settle(page, 400);
+    await learn();
+    const tabs = page.locator(".tabs button");
+    const count = await tabs.count();
+    for (let index = 0; index < count; index += 1) {
+      await tabs.nth(index).click();
+      await learn();
+    }
+    for (const size of ["desktop", "phone"] as const) {
+      await page.setViewportSize(sizes[size]);
+      await page.goto(`${address}?lang=de`);
+      await page.waitForFunction(() => document.documentElement.lang === "de");
+      await check(`${name}-${size}`);
+      for (let index = 0; index < count; index += 1) {
+        await tabs.nth(index).click();
+        await check(`${name}-${size}-${index + 1}`);
+      }
+      if (!count) continue;
+      await page.locator(".bar-export").click();
+      await check(`export-${size}`);
+    }
+  }
+  expect(wrong).toEqual([]);
 });

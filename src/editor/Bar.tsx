@@ -46,10 +46,10 @@ export function Bar({ desk, history, keeping, percent, onExport }: Props) {
         spellCheck={false}
         onChange={(event) => desk.edit((film) => ({ ...film, title: event.target.value }), "title")}
       />
-      <button type="button" className="icon-button" aria-label={t("Undo")} title={t("Undo")} disabled={!history.canUndo} onClick={history.undo}>
+      <button type="button" className="icon-button" aria-label={t("Undo")} title={history.canUndo ? t("Undo") : t("There is nothing to undo.")} disabled={!history.canUndo} onClick={history.undo}>
         <Undo2 size={20} aria-hidden="true" />
       </button>
-      <button type="button" className="icon-button" aria-label={t("Redo")} title={t("Redo")} disabled={!history.canRedo} onClick={history.redo}>
+      <button type="button" className="icon-button" aria-label={t("Redo")} title={history.canRedo ? t("Redo") : t("There is nothing to redo.")} disabled={!history.canRedo} onClick={history.redo}>
         <Redo2 size={20} aria-hidden="true" />
       </button>
       <p className="bar-state" data-state={keeping}>

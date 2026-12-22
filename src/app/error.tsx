@@ -1,5 +1,6 @@
 "use client";
 import { removeKey } from "@/kit";
+import { Heading } from "./Heading";
 import "./pages.css";
 
 export default function ErrorPage({ retry, reset }: { retry?: () => void; reset?: () => void }) {
@@ -9,7 +10,7 @@ export default function ErrorPage({ retry, reset }: { retry?: () => void; reset?
         <path d="M0 0 160 90M160 0 0 90" vectorEffect="non-scaling-stroke" />
       </svg>
       <div>
-        <h1>This page has stopped</h1>
+        <Heading level={1}>This page has stopped</Heading>
         <p>Try again first. If it stops once more, the film that this browser keeps may be the reason, and you can start without it.</p>
         <div className="offline-links">
           <button type="button" className="key main" onClick={() => (retry ?? reset)?.()}>

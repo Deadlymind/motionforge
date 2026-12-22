@@ -24,11 +24,11 @@ export function Deck({ desk, player, onZoom, onFit, fits }: Props) {
   return (
     <div className="deck">
       <div className="deck-part deck-transport" data-ltr="">
-        <Tool name={t("Previous shot")} icon={<SkipBack size={20} fill="currentColor" aria-hidden="true" />} onClick={() => desk.goTo(index - 1)} disabled={index === 0} />
+        <Tool name={t("Previous shot")} icon={<SkipBack size={20} fill="currentColor" aria-hidden="true" />} onClick={() => desk.goTo(index - 1)} disabled={index === 0} title={index === 0 ? t("This is the first shot.") : undefined} />
         <button type="button" className="deck-play" onClick={player.toggle} aria-label={playing ? t("Pause") : t("Play")} title={playing ? t("Pause") : t("Play")}>
           {playing ? <Pause size={24} fill="currentColor" strokeWidth={0} aria-hidden="true" /> : <Play size={24} fill="currentColor" strokeWidth={0} aria-hidden="true" />}
         </button>
-        <Tool name={t("Next shot")} icon={<SkipForward size={20} fill="currentColor" aria-hidden="true" />} onClick={() => desk.goTo(index + 1)} disabled={index === film.shots.length - 1} />
+        <Tool name={t("Next shot")} icon={<SkipForward size={20} fill="currentColor" aria-hidden="true" />} onClick={() => desk.goTo(index + 1)} disabled={index === film.shots.length - 1} title={index === film.shots.length - 1 ? t("This is the last shot.") : undefined} />
         <Timecode player={player} length={lengthOf(film.shots)} />
       </div>
       {/* One row that can be pushed sideways where there is little room. */}
@@ -51,7 +51,7 @@ export function Deck({ desk, player, onZoom, onFit, fits }: Props) {
       <div className="deck-part deck-scale" data-ltr="">
         <Tool name={muted ? t("Turn the sound on") : t("Turn the sound off")} icon={muted ? <VolumeX size={20} aria-hidden="true" /> : <Volume2 size={20} aria-hidden="true" />} onClick={() => player.setMuted(!muted)} />
         <Tool name={t("Zoom the timeline out")} icon={<Minus size={19} aria-hidden="true" />} onClick={() => onZoom(1 / 1.5)} />
-        <Tool name={t("Show the whole film")} className="deck-fit" icon={<MoveHorizontal size={19} aria-hidden="true" />} onClick={onFit} disabled={fits} />
+        <Tool name={t("Show the whole film")} className="deck-fit" icon={<MoveHorizontal size={19} aria-hidden="true" />} onClick={onFit} disabled={fits} title={fits ? t("The whole film is in view.") : undefined} />
         <Tool name={t("Zoom the timeline in")} icon={<Plus size={19} aria-hidden="true" />} onClick={() => onZoom(1.5)} />
       </div>
     </div>

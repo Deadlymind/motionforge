@@ -13,8 +13,7 @@
   background: var(--panel);
 }
 .sheet h1 {
-  font-size: calc(var(--narrow) * clamp(64px, 9.4vw, 156px));
-  line-height: calc(0.92 + var(--loose));
+  --size: clamp(64px, 9.4vw, 156px);
 }
 .sheet > header p {
   max-width: 44ch;
@@ -252,7 +251,7 @@
   background: var(--panel);
 }
 .offline-frame h1 {
-  font-size: clamp(56px, 8vw, 104px);
+  --size: clamp(56px, 8vw, 104px);
 }
 .offline-frame p {
   font-size: 18px;
