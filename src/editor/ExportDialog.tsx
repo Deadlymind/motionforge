@@ -95,8 +95,12 @@ export function ExportDialog({ dialog, open, onClose, film, supplies, library, j
   const silent = loud && sound === null;
   const recordable = open && recordingType() !== null;
   const record = recordable && (none || (silent && live));
-  const preset = presets.find(({ id }) => id === chosen) ?? presets[1];
-  const ready = record || found[chosen]?.able === true;
+  // Not every device can make every size. The nearest one that works then takes its place.
+  const wanted = presets.findIndex(({ id }) => id === chosen);
+  const away = (one: Preset): number => Math.abs(presets.indexOf(one) - wanted);
+  const nearest = found[chosen]?.able === false && !record ? presets.filter(({ id }) => found[id]?.able).sort((a, b) => away(a) - away(b))[0] : undefined;
+  const preset = nearest ?? presets[wanted];
+  const ready = record || found[preset.id]?.able === true;
   const length = lengthOf(film.shots);
 
   return (
@@ -175,8 +179,8 @@ export function ExportDialog({ dialog, open, onClose, film, supplies, library, j
                 const { able, estimate } = found[one.id] ?? {};
                 const closed = able === false && !record;
                 return (
-                  <label key={one.id} data-current={one.id === chosen || undefined} data-closed={closed || undefined}>
-                    <input ref={(radio) => focusFirst(radio, one.id === chosen)} type="radio" name="preset" value={one.id} checked={one.id === chosen} disabled={closed} onChange={() => setChosen(one.id)} />
+                  <label key={one.id} data-current={one === preset || undefined} data-closed={closed || undefined}>
+                    <input ref={(radio) => focusFirst(radio, one === preset)} type="radio" name="preset" value={one.id} checked={one === preset} disabled={closed} onChange={() => setChosen(one.id)} />
                     <strong>{t(one.title)}</strong>
                     <span className="preset-use">{closed ? t("This browser cannot make this size.") : t(one.use)}</span>
                     <span className="preset-size" data-user-content="" data-ltr="">

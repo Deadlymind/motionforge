@@ -108,12 +108,13 @@
   align-items: center;
   gap: 10px;
   min-height: 46px;
+  padding-block: 6px;
   border-bottom: 1px solid var(--line);
 }
 .keys dt {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 10px;
+  gap: 4px 6px;
 }
 .keys kbd {
   display: inline-block;
@@ -311,6 +312,6 @@
     margin-block: 14px;
   }
   .keys dl > div {
-    grid-template-columns: 8.6rem minmax(0, 1fr);
+    grid-template-columns: 9.2rem minmax(0, 1fr);
   }
 }

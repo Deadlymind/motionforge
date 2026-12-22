@@ -821,6 +821,22 @@ test.describe("the editor", () => {
     expect(problems).toEqual([]);
   });
 
+  test("takes the nearest size where a device cannot make the usual one", async ({ page }) => {
+    await page.addInitScript(() => {
+      if (typeof VideoEncoder === "undefined") return;
+      const { isConfigSupported } = VideoEncoder;
+      VideoEncoder.isConfigSupported = async (config) => (Math.min(config.width, config.height) > 720 ? { supported: false, config } : isConfigSupported.call(VideoEncoder, config));
+    });
+    await openEditor(page);
+    await page.getByRole("button", { name: "Export video" }).click();
+    const dialog = page.getByRole("dialog", { name: "Export video" });
+    await expect(dialog.getByText("This browser cannot make this size.")).toHaveCount(3);
+    await expect(dialog.getByRole("radio", { name: /Small/ })).toBeChecked();
+    await expect(dialog.getByRole("button", { name: "Export video" })).toBeEnabled();
+    await expect(dialog.getByText("Trying it out…")).toHaveCount(0, { timeout: 40_000 });
+    await shoot(page, "export-limited");
+  });
+
   test("says so when an export fails while its window is closed", async ({ page }) => {
     test.setTimeout(150_000);
     await openEditor(page);
