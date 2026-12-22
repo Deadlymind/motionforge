@@ -1,0 +1,503 @@
+// The main ways through MotionForge: the film on the home page, a film of
+// one's own in the editor, and the video that comes out.
+import { readFileSync } from "node:fs";
+import AxeBuilder from "@axe-core/playwright";
+import { type Download, expect, type Page, test } from "@playwright/test";
+import { png, wav } from "./samples";
+import { overflow, settle, shoot, sizes, watch } from "./site";
+
+const time = (page: Page) => page.locator(".time span").first();
+const seconds = async (page: Page): Promise<number> => {
+  const [minutes, rest] = ((await time(page).textContent()) ?? "0:0").split(":");
+  return Number(minutes) * 60 + Number(rest);
+};
+/** The colour of a point of the film, in shares of its size. */
+const colourAt = (page: Page, canvas: string, x: number, y: number): Promise<number[]> =>
+  page.locator(canvas).evaluate((element, at) => [...((element as HTMLCanvasElement).getContext("2d")?.getImageData(Math.round(at.x * (element as HTMLCanvasElement).width), Math.round(at.y * (element as HTMLCanvasElement).height), 1, 1).data ?? [])].slice(0, 3), { x, y });
+const near = (a: readonly number[], b: readonly number[], within = 14) => a.every((value, index) => Math.abs(value - b[index]) <= within);
+const tangerine = [255, 138, 31];
+const teal = [88, 172, 168];
+
+const openEditor = async (page: Page) => {
+  await page.goto("/editor/");
+  await expect(page.locator(".editor:not([data-booting])")).toBeVisible();
+  await settle(page, 400);
+};
+const clips = (page: Page) => page.getByRole("list", { name: "Shots" }).getByRole("listitem");
+const bytesOf = async (download: Download): Promise<Buffer> => readFileSync(await download.path());
+/** Plays a video file in the page and reads its size, its length and the colour of one point at one time. */
+const look = (page: Page, file: Buffer, type: string, at: number, x: number, y: number) =>
+  page.evaluate(
+    async ({ data, type, at, x, y }) => {
+      const video = document.createElement("video");
+      video.muted = true;
+      const address = URL.createObjectURL(new Blob([Uint8Array.from(atob(data), (letter) => letter.charCodeAt(0))], { type }));
+      video.src = address;
+      await new Promise((resolve, reject) => {
+        video.onloadeddata = resolve;
+        video.onerror = () => reject(new Error(`the video does not play: ${video.error?.message}`));
+      });
+      video.currentTime = at;
+      await new Promise((resolve) => {
+        video.onseeked = resolve;
+      });
+      const canvas = document.createElement("canvas");
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      const c = canvas.getContext("2d");
+      c?.drawImage(video, 0, 0);
+      const colour = [...(c?.getImageData(Math.round(x * canvas.width), Math.round(y * canvas.height), 1, 1).data ?? [])].slice(0, 3);
+      URL.revokeObjectURL(address);
+      return { width: video.videoWidth, height: video.videoHeight, length: video.duration, colour };
+    },
+    { data: file.toString("base64"), type, at, x, y },
+  );
+
+test.describe("the film on the home page", () => {
+  test("runs by itself and follows the mouse", async ({ page }) => {
+    const problems = watch(page);
+    await page.goto("/");
+    await settle(page, 600);
+    await expect.poll(() => seconds(page)).toBeGreaterThan(0.2);
+    const lane = await page.locator(".bay .tl-lane").boundingBox();
+    if (!lane) throw new Error("no timeline");
+    // Over the second shot, which has another colour.
+    await page.mouse.move(lane.x + lane.width * (3.8 / 16), lane.y + 90);
+    await expect.poll(async () => near(await colourAt(page, ".bay-screen canvas", 0.02, 0.97), teal)).toBe(true);
+    const stopped = await seconds(page);
+    expect(stopped).toBeCloseTo(3.8, 0);
+    await page.waitForTimeout(300);
+    expect(await seconds(page)).toBe(stopped);
+    await shoot(page, "home-aim");
+    await page.mouse.move(lane.x + lane.width * (12.3 / 16), lane.y + 90);
+    await page.waitForTimeout(150);
+    await shoot(page, "home-shape");
+    // Away from the timeline it runs on.
+    await page.mouse.move(lane.x + 300, 20);
+    await expect.poll(() => seconds(page)).toBeGreaterThan(12.5);
+    expect(problems).toEqual([]);
+  });
+
+  test("works with the keyboard alone, and goes along to the editor", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/");
+    await settle(page);
+    expect(await seconds(page)).toBe(0);
+    await page.locator("body").press("Shift+ArrowRight");
+    await page.locator("body").press("Shift+ArrowRight");
+    await page.locator("body").press("Shift+ArrowRight");
+    await page.locator("body").press("ArrowRight");
+    expect(await seconds(page)).toBeCloseTo(3.1, 1);
+    await expect(page.locator(".bay-parts [data-current]")).toContainText("Click the spot");
+    await page.locator("body").press("Space");
+    await expect(page.getByRole("button", { name: "Pause", exact: true }).first()).toBeVisible();
+    await page.locator("body").press("Space");
+
+    const headline = page.getByLabel("Headline", { exact: true });
+    await headline.focus();
+    await headline.fill("Point at the hole in the umbrella");
+    await expect(page.locator(".bay .tl-headlines [data-current]")).toHaveText("Point at the hole in the umbrella");
+    await shoot(page, "home-headline");
+    const link = page.getByRole("link", { name: "Open this film in the editor" });
+    await link.focus();
+    await page.keyboard.press("Enter");
+    await page.waitForURL("**/editor/");
+    await expect(page.getByLabel("Headline", { exact: true })).toHaveValue("Point at the hole in the umbrella");
+    await expect(clips(page)).toHaveCount(9);
+  });
+
+  test("takes one's own screenshots", async ({ page }) => {
+    const problems = watch(page);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/");
+    await settle(page);
+    const chooser = page.waitForEvent("filechooser");
+    await page.getByRole("button", { name: "Use my screenshots" }).click();
+    await (await chooser).setFiles([png(800, 500, () => [20, 60, 200, 255], "blue.png"), png(800, 500, () => [200, 30, 40, 255], "red.png")]);
+    await expect(page.getByText("Your screenshots are in the film.")).toBeVisible();
+    await expect.poll(async () => near(await colourAt(page, ".bay-screen canvas", 0.5, 0.7), [20, 60, 200], 6)).toBe(true);
+    await shoot(page, "home-own-pictures");
+    await page.getByRole("link", { name: "Open this film in the editor" }).click();
+    await page.waitForURL("**/editor/");
+    await expect(clips(page).first()).toContainText("blue.png");
+    await settle(page, 600);
+    await expect.poll(async () => near(await colourAt(page, ".stage canvas", 0.5, 0.7), [20, 60, 200], 6)).toBe(true);
+    expect(problems).toEqual([]);
+  });
+
+  test("shows its sections at work", async ({ page }) => {
+    await page.goto("/");
+    await settle(page);
+    const beat = page.locator(".beat");
+    await beat.scrollIntoViewIfNeeded();
+    await expect(beat.locator(".beat-facts")).toContainText("0 of 11 cuts on a beat");
+    await shoot(page, "home-beat-before");
+    await beat.getByRole("button", { name: "On the beat" }).click();
+    await expect(beat.locator(".beat-facts")).toContainText("11 of 11 cuts on a beat");
+    await page.waitForTimeout(450);
+    await shoot(page, "home-beat-after");
+    const chooser = page.waitForEvent("filechooser");
+    await beat.getByRole("button", { name: "Try your own music" }).click();
+    await (await chooser).setFiles([wav(3)]);
+    await expect(page.getByText("No steady beat was found in this track.")).toBeVisible();
+
+    const strip = page.getByRole("button", { name: "Slide" });
+    await strip.scrollIntoViewIfNeeded();
+    await strip.hover();
+    await expect(strip).toHaveAttribute("aria-pressed", "true");
+    await page.waitForTimeout(500);
+    await shoot(page, "home-moves");
+    await expect(page.locator(".delivery dd li").first()).toContainText("frames a second");
+    await page.getByRole("button", { name: "Open the film in 9:16" }).click();
+    await page.waitForURL("**/editor/");
+    await settle(page, 700);
+    await shoot(page, "editor-tall");
+    await page.getByRole("tab", { name: "Film" }).click();
+    await expect(page.getByRole("radio", { name: "9:16" })).toBeChecked();
+  });
+});
+
+test.describe("the editor", () => {
+  test("changes, takes back and brings back", async ({ page }) => {
+    const problems = watch(page);
+    await openEditor(page);
+    await expect(clips(page)).toHaveCount(9);
+    await page.getByRole("button", { name: "Next shot" }).click();
+    const headline = page.getByLabel("Headline", { exact: true });
+    await expect(headline).toHaveValue("Aim the camera");
+    await headline.fill("Look here");
+    await expect(page.locator(".tl-headlines [data-current]")).toHaveText("Look here");
+    await page.getByRole("button", { name: "Undo", exact: true }).click();
+    await expect(headline).toHaveValue("Aim the camera");
+    await page.getByRole("button", { name: "Redo", exact: true }).click();
+    await expect(headline).toHaveValue("Look here");
+
+    await page.getByRole("button", { name: "Duplicate", exact: true }).click();
+    await expect(clips(page)).toHaveCount(10);
+    await page.locator("body").press("Delete");
+    await expect(clips(page)).toHaveCount(9);
+    await page.locator("body").press("ControlOrMeta+z");
+    await page.locator("body").press("ControlOrMeta+z");
+    await expect(clips(page)).toHaveCount(9);
+    await page.locator("body").press("ControlOrMeta+Shift+z");
+    await expect(clips(page)).toHaveCount(10);
+
+    // Split where the playhead is, and the film stays as long as it was.
+    const before = await page.locator(".deck .time small").textContent();
+    await page.getByRole("button", { name: "Split", exact: true }).click();
+    await expect(clips(page)).toHaveCount(11);
+    expect(await page.locator(".deck .time small").textContent()).toBe(before);
+    for (const tab of ["Camera", "Shot", "Film", "Sound"]) {
+      await page.getByRole("tab", { name: tab }).click();
+      await page.waitForTimeout(250);
+      await shoot(page, `editor-${tab.toLowerCase()}`);
+    }
+    expect(problems).toEqual([]);
+  });
+
+  test("trims a clip with the mouse, on the beat, and with the keyboard", async ({ page }) => {
+    await openEditor(page);
+    const edge = page.getByRole("slider", { name: "End of shot 1", exact: true });
+    await expect(edge).toHaveAttribute("aria-valuenow", "2.5");
+    const box = await edge.boundingBox();
+    const lane = await page.locator(".tl-lane").boundingBox();
+    if (!box || !lane) throw new Error("no timeline");
+    const second = lane.width / 16;
+    await page.mouse.move(box.x + box.width / 2, box.y + 60);
+    await page.mouse.down();
+    // Not quite on the beat: the edge jumps there.
+    await page.mouse.move(box.x + box.width / 2 + second * 0.46, box.y + 60, { steps: 6 });
+    await shoot(page, "editor-trim");
+    await page.mouse.up();
+    const caught = Number(await edge.getAttribute("aria-valuenow"));
+    expect(Math.abs(caught - 3)).toBeLessThan(0.02);
+    await edge.focus();
+    await page.keyboard.press("ArrowRight");
+    await expect.poll(async () => Number(await edge.getAttribute("aria-valuenow"))).toBeCloseTo(caught + 0.1, 2);
+    await page.keyboard.press("Shift+ArrowLeft");
+    await expect.poll(async () => Number(await edge.getAttribute("aria-valuenow"))).toBeCloseTo(caught - 0.9, 2);
+    // One click puts everything back on the beat.
+    await page.getByRole("button", { name: "Fit cuts to the beat" }).click();
+    await expect(page.getByText("All 8 cuts are on the beat.")).toBeVisible();
+    const fitted = Number(await edge.getAttribute("aria-valuenow"));
+    expect(Math.abs(fitted * 2 - Math.round(fitted * 2))).toBeLessThan(0.03);
+  });
+
+  test("aims the camera at a point of the picture", async ({ page }) => {
+    const problems = watch(page);
+    await openEditor(page);
+    await page.getByRole("tab", { name: "Camera" }).click();
+    const stage = await page.locator(".stage-frame").boundingBox();
+    if (!stage) throw new Error("no stage");
+    await page.mouse.click(stage.x + stage.width * 0.36, stage.y + stage.height * 0.62);
+    const end = page.getByRole("slider", { name: "End of the camera move" });
+    await expect(end).toBeVisible();
+    await expect(page.getByRole("slider", { name: "Start of the camera move" })).toHaveAttribute("aria-valuenow", "1");
+    await expect(end).toHaveAttribute("aria-valuenow", "2.2");
+    await page.waitForTimeout(200);
+    await shoot(page, "editor-aim");
+    const at = async () => (await end.boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 };
+    const first = await at();
+    // The frame is around the point that was clicked.
+    expect(Math.abs(first.x + first.width / 2 - (stage.x + stage.width * 0.36))).toBeLessThan(12);
+    await page.mouse.move(first.x + first.width / 2, first.y + first.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(first.x + first.width / 2 + 90, first.y + first.height / 2 + 10, { steps: 5 });
+    await page.mouse.up();
+    expect((await at()).x - first.x).toBeGreaterThan(70);
+    await end.focus();
+    await page.keyboard.press("+");
+    await expect.poll(async () => Number(await end.getAttribute("aria-valuenow"))).toBeGreaterThan(2.3);
+    const { x } = await at();
+    await page.keyboard.press("Shift+ArrowLeft");
+    await expect.poll(async () => (await at()).x).toBeLessThan(x);
+    await page.getByRole("button", { name: "Play the move" }).click();
+    await expect(end).toBeHidden();
+    // It plays this shot and stops in it.
+    await expect(page.getByRole("button", { name: "Play", exact: true })).toBeVisible({ timeout: 8000 });
+    expect(await seconds(page)).toBeCloseTo(2.4, 0);
+    await shoot(page, "editor-aimed");
+    expect(problems).toEqual([]);
+  });
+
+  test("makes a film of one's own and finds it again after a reload", async ({ page }) => {
+    const problems = watch(page);
+    await openEditor(page);
+    const chooser = page.waitForEvent("filechooser");
+    await page.getByRole("button", { name: "Add screenshots" }).first().click();
+    await (await chooser).setFiles([png(900, 600, () => [30, 120, 60, 255], "green.png"), { name: "broken.png", mimeType: "image/png", buffer: Buffer.from("not a picture") }, png(400, 800, () => [120, 30, 120, 255], "tall.png")]);
+    // One bad file does not spoil the others.
+    await expect(page.getByText("broken.png was left out.")).toBeVisible();
+    await expect(clips(page)).toHaveCount(2);
+    await page.getByLabel("Headline", { exact: true }).fill("Mine");
+    await page.getByLabel("Film title").fill("My film");
+    await expect(page.locator(".bar-state")).toHaveAttribute("data-state", "saved");
+    await page.reload();
+    await expect(page.locator(".editor:not([data-booting])")).toBeVisible();
+    await expect(clips(page)).toHaveCount(2);
+    await expect(clips(page).first()).toContainText("green.png");
+    await expect(page.getByLabel("Film title")).toHaveValue("My film");
+    await expect(page.getByLabel("Headline", { exact: true })).toHaveValue("Mine");
+    await expect.poll(async () => near(await colourAt(page, ".stage canvas", 0.5, 0.75), [30, 120, 60], 6)).toBe(true);
+    await settle(page, 500);
+    await shoot(page, "editor-own-film");
+
+    // The project file carries the pictures to another browser.
+    const saving = page.waitForEvent("download");
+    await page.locator("body").press("ControlOrMeta+Shift+s");
+    const project = await saving;
+    expect(project.suggestedFilename()).toBe("My film.motionforge");
+    const data = await bytesOf(project);
+    await page.goto("/privacy/");
+    await expect(page.getByText("This browser keeps a film with 2 shots")).toBeVisible();
+    await page.getByRole("button", { name: "Clear saved work" }).click();
+    await expect(page.getByText("This browser keeps no film at the moment.")).toBeVisible();
+    await openEditor(page);
+    await expect(clips(page)).toHaveCount(9);
+    const opening = page.waitForEvent("filechooser");
+    await page.getByRole("tab", { name: "Film" }).click();
+    await page.getByRole("button", { name: "Open project" }).click();
+    await (await opening).setFiles({ name: "My film.motionforge", mimeType: "application/octet-stream", buffer: data });
+    await expect(clips(page)).toHaveCount(2);
+    await expect(clips(page).last()).toContainText("tall.png");
+    expect(problems).toEqual([]);
+  });
+
+  test("exports a video that plays, with the frames of the film", async ({ page }) => {
+    test.setTimeout(150_000);
+    const problems = watch(page);
+    await openEditor(page);
+    await page.locator("body").press("ControlOrMeta+s");
+    const dialog = page.getByRole("dialog", { name: "Export video" });
+    await expect(dialog).toBeVisible();
+    // Every size is tried on this machine and gets its numbers.
+    await expect(dialog.locator(".presets label").first().locator(".preset-cost")).toContainText("about", { timeout: 40_000 });
+    await expect(dialog.locator(".presets label").nth(1).locator(".preset-cost")).toContainText("about");
+    const { violations } = await new AxeBuilder({ page }).include(".export").analyze();
+    expect(violations.filter(({ impact }) => impact === "serious" || impact === "critical").map(({ id, nodes }) => `${id} ${nodes[0]?.target}`)).toEqual([]);
+    await shoot(page, "export");
+    await dialog.getByRole("radio", { name: /Small/ }).check();
+    const saving = page.waitForEvent("download", { timeout: 120_000 });
+    await dialog.getByRole("button", { name: "Export video" }).click();
+    await expect(dialog.getByRole("progressbar")).toBeVisible();
+    await page.waitForTimeout(700);
+    await shoot(page, "export-running");
+    const download = await saving;
+    expect(download.suggestedFilename()).toBe("Drop in your screenshots.mp4");
+    const film = await bytesOf(download);
+    expect(film.subarray(4, 8).toString()).toBe("ftyp");
+    expect(film.indexOf("moov")).toBeLessThan(film.indexOf("mdat"));
+    expect(film.length).toBeGreaterThan(100_000);
+    const start = await look(page, film, "video/mp4", 0.05, 0.02, 0.97);
+    expect([start.width, start.height]).toEqual([1280, 720]);
+    expect(start.length).toBeCloseTo(16, 1);
+    expect(near(start.colour, tangerine, 22), `tangerine at the start: ${start.colour}`).toBe(true);
+    const later = await look(page, film, "video/mp4", 4, 0.02, 0.97);
+    expect(near(later.colour, teal, 22), `teal at four seconds: ${later.colour}`).toBe(true);
+    await shoot(page, "export-done");
+    expect(problems).toEqual([]);
+  });
+
+  test("exports WebM and a single frame, and can be stopped", async ({ page }) => {
+    test.setTimeout(150_000);
+    await openEditor(page);
+    // One short shot is enough here.
+    for (let left = 8; left; left -= 1) await page.getByRole("button", { name: "Delete", exact: true }).click();
+    await expect(clips(page)).toHaveCount(1);
+    await expect(page.getByRole("button", { name: "Delete", exact: true })).toBeDisabled();
+    await page.getByRole("button", { name: "Export video" }).click();
+    const dialog = page.getByRole("dialog", { name: "Export video" });
+    const frame = page.waitForEvent("download");
+    await dialog.getByRole("button", { name: "Save this frame as a PNG" }).click();
+    const picture = await bytesOf(await frame);
+    expect(picture.subarray(1, 4).toString()).toBe("PNG");
+    expect([picture.readUInt32BE(16), picture.readUInt32BE(20)]).toEqual([1920, 1080]);
+
+    await dialog.getByRole("radio", { name: "WebM" }).check();
+    await dialog.getByRole("radio", { name: /Standard/ }).check();
+    await expect(dialog.locator(".presets label").nth(1).locator(".preset-cost")).toContainText("about", { timeout: 40_000 });
+    await dialog.getByRole("button", { name: "Export video" }).click();
+    await dialog.getByRole("button", { name: "Cancel export" }).click();
+    await expect(dialog.getByRole("button", { name: "Export video" })).toBeVisible();
+
+    await dialog.getByRole("radio", { name: /Small/ }).check();
+    const saving = page.waitForEvent("download", { timeout: 100_000 });
+    await dialog.getByRole("button", { name: "Export video" }).click();
+    const film = await bytesOf(await saving);
+    expect(film.readUInt32BE(0)).toBe(0x1a45dfa3);
+    const shown = await look(page, film, "video/webm", 1, 0.02, 0.97);
+    expect([shown.width, shown.height]).toEqual([1280, 720]);
+    expect(shown.length).toBeGreaterThan(1.9);
+    await expect(dialog.getByText("Saved", { exact: true })).toBeVisible();
+  });
+
+  test("records the film where the browser cannot encode", async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.addInitScript(() => {
+      Reflect.deleteProperty(window, "VideoEncoder");
+    });
+    await openEditor(page);
+    for (let left = 8; left; left -= 1) await page.getByRole("button", { name: "Delete", exact: true }).click();
+    await page.getByRole("button", { name: "Export video" }).click();
+    const dialog = page.getByRole("dialog", { name: "Export video" });
+    await expect(dialog).toContainText("the film is played once and recorded");
+    await dialog.getByRole("radio", { name: /Small/ }).check();
+    const saving = page.waitForEvent("download", { timeout: 60_000 });
+    await dialog.getByRole("button", { name: "Export video" }).click();
+    const film = await bytesOf(await saving);
+    expect(film.length).toBeGreaterThan(5000);
+  });
+
+  test("finds the beats of one's own music", async ({ page }) => {
+    await openEditor(page);
+    // Four seconds of clicks at 150 beats a minute, as a WAV file.
+    const rate = 22_050;
+    const sound = wav(8, 1, rate);
+    for (let index = 0; index < rate * 8; index += 1) {
+      const since = (index / rate) % 0.4;
+      sound.buffer.writeInt16LE(Math.round((since < 0.03 ? Math.sin(index * 1.7) * Math.cos(index * 0.31) * 26_000 * (1 - since / 0.03) : 0)), 44 + index * 2);
+    }
+    const chooser = page.waitForEvent("filechooser");
+    await page.getByRole("button", { name: "Add music" }).first().click();
+    await (await chooser).setFiles({ ...sound, name: "clicks.wav" });
+    await expect(page.getByText("clicks.wav plays under your film.")).toBeVisible();
+    await page.getByRole("tab", { name: "Sound" }).click();
+    await expect(page.locator(".beats")).toContainText("150 beats a minute");
+    await page.getByRole("button", { name: "2", exact: true }).click();
+    const edge = page.getByRole("slider", { name: "End of shot 3", exact: true });
+    await expect.poll(async () => Number(await edge.getAttribute("aria-valuenow"))).toBeCloseTo(0.8, 1);
+    await page.getByRole("button", { name: "Show the whole film" }).isDisabled();
+    await shoot(page, "editor-own-music");
+    await page.getByRole("button", { name: "Remove soundtrack" }).click();
+    await expect(page.locator(".tl-silence")).toBeVisible();
+    await shoot(page, "editor-silent");
+  });
+});
+
+test.describe("on a phone", () => {
+  test.use({ viewport: sizes.phone, hasTouch: true, isMobile: true });
+
+  test("edits, plays and keeps a film", async ({ page }) => {
+    const problems = watch(page);
+    await openEditor(page);
+    await shoot(page, "phone-editor");
+    await page.getByRole("tab", { name: "Text" }).tap();
+    const headline = page.getByLabel("Headline", { exact: true });
+    await headline.fill("Written on a phone");
+    await page.waitForTimeout(250);
+    await shoot(page, "phone-text");
+    // The film stays in sight above the sheet.
+    const film = await page.locator(".stage-frame").boundingBox();
+    const sheet = await page.locator(".panel").boundingBox();
+    expect((film?.y ?? 0) + (film?.height ?? 0)).toBeLessThanOrEqual((sheet?.y ?? 0) + 1);
+    for (const tab of ["Camera", "Shot", "Film", "Sound"]) {
+      await page.getByRole("tab", { name: tab }).tap();
+      await page.waitForTimeout(250);
+      expect(await overflow(page)).toEqual([]);
+      await shoot(page, `phone-${tab.toLowerCase()}`);
+    }
+    await page.locator(".panel").getByRole("button", { name: "Done" }).tap();
+    await expect(page.locator(".tl-headlines [data-current]")).toHaveText("Written on a phone");
+    // The film slides under a playhead that stands still.
+    await page.locator(".tl-scroll").evaluate((element) => element.scrollTo({ left: 92 * 4 }));
+    await expect.poll(() => seconds(page)).toBeCloseTo(4, 0);
+    await expect.poll(async () => near(await colourAt(page, ".stage canvas", 0.02, 0.97), teal)).toBe(true);
+    await page.getByRole("button", { name: "Play", exact: true }).tap();
+    await expect.poll(() => seconds(page)).toBeGreaterThan(4.6);
+    await page.getByRole("button", { name: "Pause", exact: true }).tap();
+    await shoot(page, "phone-timeline");
+    await expect(page.locator(".bar-state")).toHaveAttribute("data-state", "saved");
+    await page.reload();
+    await expect(page.locator(".tl-headlines li").first()).toHaveText("Written on a phone");
+    await page.getByRole("button", { name: "Export video" }).tap();
+    await expect(page.locator(".presets label").first().locator(".preset-cost")).toContainText("about", { timeout: 40_000 });
+    await shoot(page, "phone-export");
+    expect(problems).toEqual([]);
+  });
+
+  test("shows the home page and its menu", async ({ page }) => {
+    await page.goto("/");
+    await settle(page, 500);
+    await page.getByRole("button", { name: "Menu" }).tap();
+    await shoot(page, "phone-menu");
+    await page.getByRole("dialog", { name: "Menu" }).getByRole("link", { name: "Editor" }).tap();
+    await page.waitForURL("**/editor/");
+  });
+});
+
+test("the pages hold at sizes in between", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  for (const [width, height] of [
+    [1024, 768],
+    [768, 1024],
+    [360, 640],
+    [1920, 1080],
+  ]) {
+    await page.setViewportSize({ width, height });
+    for (const [name, address] of [
+      ["home", "/"],
+      ["editor", "/editor/"],
+    ]) {
+      await page.goto(address);
+      await settle(page, 700);
+      expect(await overflow(page), `${name} at ${width}`).toEqual([]);
+      await shoot(page, `${name}-${width}`);
+    }
+  }
+});
+
+test("reads from right to left", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  for (const lang of ["ar", "de", "ja"]) {
+    for (const [name, address] of [
+      ["home", "/"],
+      ["editor", "/editor/"],
+    ]) {
+      await page.goto(`${address}?lang=${lang}`);
+      await page.waitForFunction((wanted) => document.documentElement.lang === wanted, lang);
+      await settle(page, 900);
+      await shoot(page, `${name}-${lang}`);
+    }
+  }
+});

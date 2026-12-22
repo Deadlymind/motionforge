@@ -1,0 +1,323 @@
+/* The timeline. The same tracks on the home page and in the editor: headlines
+   rose, pictures teal, sound straw. */
+.tl {
+  --tl-ruler: 28px;
+  --tl-text: 40px;
+  --tl-clips: 98px;
+  --tl-sound: 60px;
+  /* Plain colours: a canvas reads these. */
+  --tl-tick: #8d8f8b;
+  --tl-figure: #54575a;
+  --tl-wave: #3c3a2d;
+  --tl-beat: #1d1f23;
+  --tl-cut: #1d1f23;
+  --tl-grid: ;
+  position: relative;
+  background: var(--panel);
+  user-select: none;
+  -webkit-user-select: none;
+}
+.dark .tl {
+  --tl-tick: #6b7078;
+  --tl-figure: #b5b8b6;
+}
+.tl[data-glide] .tl-track > li {
+  transition:
+    left 0.36s cubic-bezier(0.3, 0, 0.1, 1),
+    width 0.36s cubic-bezier(0.3, 0, 0.1, 1);
+}
+.tl-scroll {
+  position: relative;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+.tl-lane {
+  /* As many pixels for a second as fit the whole film. The editor writes a number here when it zooms. */
+  --second: calc(100% / var(--length));
+  position: relative;
+  width: calc(var(--length) * var(--second));
+  display: grid;
+  grid-template-rows: var(--tl-ruler) var(--tl-text) var(--tl-clips) var(--tl-sound);
+  row-gap: 2px;
+}
+.tl-under {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  left: 0;
+  height: 100%;
+  pointer-events: none;
+}
+.tl-ruler {
+  grid-row: 1;
+  cursor: ew-resize;
+}
+.tl-track {
+  position: relative;
+  z-index: 2;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tl-track > li {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  /* Butt-jointed: a hairline of the room shows between two clips. */
+  border-right: 2px solid var(--panel);
+}
+.tl-headlines {
+  grid-row: 2;
+}
+.tl-clips {
+  grid-row: 3;
+}
+.tl-headlines button {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 100%;
+  padding: 0 10px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  background: var(--rose);
+  color: var(--clip-ink);
+  font-family: var(--display);
+  font-size: 22px;
+  /* The headline under the playhead is the heavy one. */
+  font-weight: 560;
+  line-height: 1;
+  white-space: nowrap;
+  text-align: left;
+  cursor: pointer;
+  transition: font-weight 0.16s ease;
+}
+.tl-headlines button > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tl-headlines [data-current] button {
+  font-weight: 900;
+}
+.tl-headlines [data-empty] button {
+  background: color-mix(in srgb, var(--rose) 26%, var(--panel));
+}
+
+.tl-clip {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  background: var(--teal);
+  color: var(--clip-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.tl-name {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 24px;
+  padding: 0 8px;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+.tl-name > span {
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tl-name > small {
+  margin-left: auto;
+  font-size: 13px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.tl-strip {
+  flex: none;
+  display: block;
+}
+.tl-clips [data-current] .tl-clip::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 3px solid var(--ink);
+  pointer-events: none;
+}
+.tl-clips [data-lifted] .tl-clip {
+  outline: 3px solid var(--ink);
+  opacity: 0.92;
+  cursor: grabbing;
+}
+.tl-clip:focus-visible,
+.tl-headlines button:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: -3px;
+}
+.tl-track > li.tl-drop {
+  z-index: 5;
+  width: 6px;
+  margin-left: -4px;
+  border: 0;
+  background: var(--head);
+}
+
+/* The end of a clip: drag it to change the length. */
+.tl-edge {
+  position: absolute;
+  z-index: 3;
+  top: 0;
+  bottom: 0;
+  right: -7px;
+  width: 12px;
+  cursor: ew-resize;
+  touch-action: none;
+}
+.tl-edge::before {
+  content: "";
+  position: absolute;
+  top: 24px;
+  bottom: 0;
+  right: 5px;
+  width: 5px;
+  background: transparent;
+}
+.tl-clips li:hover > .tl-edge::before,
+.tl-clips [data-current] > .tl-edge::before {
+  background: color-mix(in srgb, var(--ink) 88%, transparent);
+}
+.tl-edge:hover::before,
+.tl-edge:focus-visible::before,
+.tl-edge[data-dragging]::before {
+  background: var(--head) !important;
+  width: 7px;
+}
+.tl-edge:focus-visible {
+  outline: 3px solid var(--ink);
+}
+.tl-bubble {
+  position: absolute;
+  z-index: 8;
+  bottom: calc(100% + 6px);
+  right: 0;
+  display: flex;
+  gap: 10px;
+  padding: 7px 10px;
+  background: var(--ink);
+  color: var(--ground);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.1;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.tl-bubble small {
+  font-size: inherit;
+  font-weight: 500;
+  opacity: 0.8;
+}
+.tl-track > li:first-child .tl-bubble,
+.tl-track > li:nth-child(2) .tl-bubble {
+  right: auto;
+  left: -4px;
+}
+
+.tl-sound {
+  position: relative;
+  grid-row: 4;
+  background: var(--straw);
+}
+.tl-sound[data-slides] {
+  cursor: grab;
+}
+.tl-sound[data-sliding] {
+  cursor: grabbing;
+}
+.tl-sound .tl-bubble {
+  position: sticky;
+  left: 12px;
+  display: inline-block;
+  margin: 14px 12px;
+}
+
+/* The playhead */
+.tl-head {
+  position: absolute;
+  z-index: 6;
+  top: 0;
+  bottom: 0;
+  left: -1px;
+  width: 2px;
+  background: var(--head);
+  outline: none;
+  pointer-events: none;
+  will-change: transform;
+}
+.tl-grip {
+  position: absolute;
+  top: 0;
+  left: -8px;
+  width: 18px;
+  height: 24px;
+  background: var(--head);
+  clip-path: polygon(0 0, 100% 0, 100% 58%, 50% 100%, 0 58%);
+  cursor: ew-resize;
+  pointer-events: auto;
+  touch-action: none;
+}
+.tl-head:focus-visible .tl-grip {
+  width: 26px;
+  left: -12px;
+  height: 28px;
+}
+.tl-head:focus-visible {
+  width: 4px;
+  left: -2px;
+}
+
+/* Small screens: the playhead stands still and the film moves below it. */
+@media (max-width: 760px) {
+  .tl-scroll {
+    scrollbar-width: none;
+    overscroll-behavior-x: contain;
+  }
+  .tl-scroll::-webkit-scrollbar {
+    display: none;
+  }
+  .tl-lane {
+    --second: 92px;
+    margin-inline: 50%;
+  }
+  .tl > .tl-head {
+    left: calc(50% - 1px);
+  }
+  .tl-edge {
+    right: -18px;
+    width: 36px;
+  }
+  .tl-edge::before {
+    right: 16px;
+    width: 6px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tl[data-glide] .tl-track > li,
+  .tl-headlines button {
+    transition: none;
+  }
+}

@@ -1,0 +1,87 @@
+"use client";
+// One export at a time. It goes on when its dialog is closed.
+import { useCallback, useEffect, useRef, useState } from "react";
+import { explain, MediaError } from "@/film/media-error";
+import { paintFilm, type Supplies } from "@/film/paint";
+import type { Film } from "@/film/types";
+import { t } from "@/i18n";
+import { fileName, save, toast } from "@/kit";
+import { type Library, mediaOf } from "@/player/library";
+import { type Container, type Preset, sizeFor } from "./presets";
+import { type Rendered, wasStopped } from "./render";
+
+export type Order = { film: Film; supplies: Supplies; library: Library; track: AudioBuffer | null; container: Container; preset: Preset; /** Play and record, because this browser cannot encode. */ record: boolean };
+export type Job =
+  | { state: "idle" }
+  | { state: "working"; share: number; /** Seconds, once it can be told. */ left: number | null; film: Film }
+  | { state: "done"; name: string; result: Rendered }
+  | { state: "failed"; why: string };
+
+const nameOf = (film: Film, ending: string): string => fileName(film.title || film.shots.find((shot) => shot.text.trim())?.text || "motionforge", ending, "motionforge");
+
+export function useExport() {
+  const [job, setJob] = useState<Job>({ state: "idle" });
+  const running = useRef<AbortController | null>(null);
+
+  const start = useCallback(async (order: Order) => {
+    if (running.current) return;
+    const control = new AbortController();
+    running.current = control;
+    const { film } = order;
+    setJob({ state: "working", share: 0, left: null, film });
+    const started = performance.now();
+    let told = 0;
+    const onProgress = ({ done, total }: { done: number; total: number }) => {
+      const now = performance.now();
+      if (now - told < 90 && done < total) return;
+      told = now;
+      const spent = (now - started) / 1000;
+      setJob({ state: "working", share: done / total, left: spent > 1.2 && done ? (spent / done) * (total - done) : null, film });
+    };
+    try {
+      const missing = mediaOf(film).some((id) => !order.library.has(id));
+      if (missing) throw new MediaError("A picture of this film is missing. Replace it, then export.");
+      const result = order.record ? await (await import("./record")).recordFilm({ ...order, signal: control.signal, onProgress }) : await (await import("./render")).renderFilm({ ...order, signal: control.signal, onProgress });
+      const name = nameOf(film, result.blob.type.endsWith("webm") ? "webm" : "mp4");
+      save(result.blob, name);
+      setJob({ state: "done", name, result });
+      if (result.soundMissing) toast.error(t("The video has no sound."), { description: t("This browser cannot encode sound. Chrome, Edge and Safari can.") });
+    } catch (error) {
+      if (wasStopped(error)) setJob({ state: "idle" });
+      else setJob({ state: "failed", why: explain(error, "The video could not be made. Try a smaller size or the other format.") });
+    } finally {
+      running.current = null;
+    }
+  }, []);
+
+  const cancel = useCallback(() => running.current?.abort(), []);
+  const forget = useCallback(() => setJob((now) => (now.state === "working" ? now : { state: "idle" })), []);
+  useEffect(() => () => running.current?.abort(), []);
+
+  // Leaving would throw away the minutes already spent.
+  const working = job.state === "working";
+  useEffect(() => {
+    if (!working) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [working]);
+
+  return { job, start, cancel, forget };
+}
+
+/** One frame of the film as a PNG, in the size of a preset. */
+export async function saveFrame(film: Film, time: number, supplies: Supplies, library: Library, side: number): Promise<void> {
+  const { width, height } = sizeFor(film.format, side);
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const c = canvas.getContext("2d", { alpha: false });
+  if (!c) throw new MediaError("This browser has no memory left for a picture of this size.");
+  await library.ready(mediaOf({ ...film, sound: null }));
+  paintFilm(c, width, height, time, film, supplies);
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+  canvas.width = 0;
+  if (!blob) throw new MediaError("The picture could not be saved.");
+  save(blob, nameOf(film, "png"));
+}

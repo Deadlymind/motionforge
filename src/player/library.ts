@@ -1,0 +1,229 @@
+"use client";
+// The pictures and sounds of a film. A film only holds their ids; the files
+// themselves live here and, so that nothing is lost, in the storage of this
+// browser.
+import { MediaError } from "@/film/media-error";
+import type { Still } from "@/film/paint";
+import type { Film } from "@/film/types";
+import { newId } from "@/film/types";
+import { readKey, removeKey, writeKey } from "@/kit";
+import { openTrack, type Track } from "@/sound/tracks";
+
+export const largestPicture = 35 * 1024 * 1024;
+export const pictureTypes = /^image\/(png|jpeg|webp|avif|gif|bmp)$/;
+/** Longest side of a picture for the finished video, and of the small copy that is always at hand. */
+const fullSide = 2880;
+const smallSide = 960;
+/** Bytes of large pictures kept open at once. The rest are opened again when the film comes to them. */
+const room = 220 * 1024 * 1024;
+
+type Kept = { kind: "image" | "audio"; file: File; width?: number; height?: number };
+type Item = Kept & { id: string; small?: ImageBitmap; full?: ImageBitmap; opening?: Promise<void>; used: number; stored: boolean };
+
+const mediaKey = (id: string): string => `media:${id}`;
+const indexKey = "media-index";
+
+async function shrink(source: ImageBitmap, side: number): Promise<ImageBitmap> {
+  const scale = Math.min(1, side / Math.max(source.width, source.height));
+  if (scale === 1) return createImageBitmap(source);
+  return createImageBitmap(source, { resizeWidth: Math.max(1, Math.round(source.width * scale)), resizeHeight: Math.max(1, Math.round(source.height * scale)), resizeQuality: "high" });
+}
+
+export const mediaOf = (film: Film): string[] => {
+  const ids = film.shots.flatMap((shot) => (shot.picture && "media" in shot.picture ? [shot.picture.media] : []));
+  if (film.sound?.media) ids.push(film.sound.media);
+  return [...new Set(ids)];
+};
+
+export class Library {
+  #items = new Map<string, Item>();
+  #listeners = new Set<() => void>();
+  #clock = 0;
+  #index: Promise<unknown> = Promise.resolve();
+  #storing = new Set<Promise<void>>();
+  /** False once this browser has refused to store something. */
+  keeps = true;
+
+  /** Called when a large picture has been opened, or a file has been stored. */
+  onChange = (listener: () => void): (() => void) => {
+    this.#listeners.add(listener);
+    return () => {
+      this.#listeners.delete(listener);
+    };
+  };
+  #tell(): void {
+    for (const listener of this.#listeners) listener();
+  }
+
+  file(id: string): File | undefined {
+    return this.#items.get(id)?.file;
+  }
+  has(id: string): boolean {
+    return this.#items.has(id);
+  }
+  /** True when every file of this film is safe in the storage of the browser. */
+  holds(film: Film): boolean {
+    return mediaOf(film).every((id) => this.#items.get(id)?.stored);
+  }
+
+  /** What the painter draws: the large picture when it is open, the small copy until then. */
+  still = (id: string): Still | null => {
+    const item = this.#items.get(id);
+    if (!item?.small) return null;
+    item.used = ++this.#clock;
+    if (!item.full && !item.opening) void this.#open(item).catch(() => undefined);
+    return { image: item.full ?? item.small, width: item.width ?? item.small.width, height: item.height ?? item.small.height };
+  };
+
+  /** The small copy, for thumbnails. */
+  small = (id: string): Still | null => {
+    const item = this.#items.get(id);
+    return item?.small ? { image: item.small, width: item.width ?? item.small.width, height: item.height ?? item.small.height } : null;
+  };
+
+  /** Opens these pictures at full size and waits for them. */
+  async ready(ids: readonly string[]): Promise<void> {
+    await Promise.all(
+      ids.map(async (id) => {
+        const item = this.#items.get(id);
+        if (item?.kind !== "image") return;
+        item.used = ++this.#clock;
+        if (!item.full) await this.#open(item);
+      }),
+    );
+  }
+
+  #open(item: Item): Promise<void> {
+    item.opening ??= (async () => {
+      try {
+        const source = await createImageBitmap(item.file);
+        const full = await shrink(source, fullSide);
+        source.close();
+        item.full = full;
+        this.#makeRoom(item);
+        this.#tell();
+      } finally {
+        item.opening = undefined;
+      }
+    })();
+    return item.opening;
+  }
+
+  #makeRoom(newest: Item): void {
+    const open = [...this.#items.values()].filter((item) => item.full).sort((a, b) => b.used - a.used);
+    let bytes = 0;
+    for (const item of open) {
+      bytes += (item.full?.width ?? 0) * (item.full?.height ?? 0) * 4;
+      if (bytes > room && item !== newest) {
+        item.full?.close();
+        item.full = undefined;
+      }
+    }
+  }
+
+  async addPicture(file: File, id = newId()): Promise<string> {
+    if (file.type && !pictureTypes.test(file.type)) throw new MediaError("Choose PNG, JPEG, WebP, AVIF or GIF images.");
+    if (file.size > largestPicture) throw new MediaError("Images must be smaller than 35 MB.");
+    let source: ImageBitmap;
+    try {
+      source = await createImageBitmap(file);
+    } catch {
+      throw new MediaError("This picture is damaged, or this browser cannot read it.");
+    }
+    try {
+      const { width, height } = source;
+      this.#items.set(id, { id, kind: "image", file, width, height, small: await shrink(source, smallSide), used: ++this.#clock, stored: false });
+    } finally {
+      source.close();
+    }
+    this.#keep(id);
+    return id;
+  }
+
+  async addSound(file: File, id = newId()): Promise<{ id: string; track: Track }> {
+    const track = await openTrack(file);
+    this.#items.set(id, { id, kind: "audio", file, used: ++this.#clock, stored: false });
+    this.#keep(id);
+    return { id, track };
+  }
+
+  /** Resolves when every file has been stored, or refused. */
+  async settled(): Promise<void> {
+    while (this.#storing.size) await Promise.all(this.#storing);
+  }
+
+  #keep(id: string): void {
+    const job: Promise<void> = this.#store(id).finally(() => this.#storing.delete(job));
+    this.#storing.add(job);
+  }
+
+  async #store(id: string): Promise<void> {
+    const item = this.#items.get(id);
+    if (!item) return;
+    try {
+      const { kind, file, width, height } = item;
+      await writeKey(mediaKey(id), { kind, file, width, height } satisfies Kept);
+      await this.#list((ids) => [...new Set([...ids, id])]);
+      item.stored = true;
+    } catch {
+      this.keeps = false;
+    }
+    this.#tell();
+  }
+
+  /** The storage has no list of its own keys, so one is kept next to the files. Changes wait for each other. */
+  #list(change: (ids: string[]) => string[]): Promise<void> {
+    const next = this.#index.then(async () => {
+      const ids = (await readKey<string[]>(indexKey)) ?? [];
+      await writeKey(indexKey, change(ids));
+    });
+    this.#index = next.catch(() => undefined);
+    return next;
+  }
+
+  /** Brings back the files of a film that was kept. Returns the ids that could not be found. */
+  async restore(film: Film): Promise<string[]> {
+    const lost: string[] = [];
+    await Promise.all(
+      mediaOf(film)
+        .filter((id) => !this.has(id))
+        .map(async (id) => {
+          try {
+            const kept = await readKey<Kept>(mediaKey(id));
+            if (!kept) throw new Error("missing");
+            if (kept.kind === "image") await this.addPicture(kept.file, id);
+            else this.#items.set(id, { ...kept, id, used: ++this.#clock, stored: true });
+          } catch {
+            lost.push(id);
+          }
+        }),
+    );
+    this.#tell();
+    return lost;
+  }
+
+  /** Removes files from the storage that none of these films uses any more. */
+  async tidy(films: readonly Film[]): Promise<void> {
+    const wanted = new Set(films.flatMap(mediaOf));
+    await this.#list((ids) => {
+      const gone = ids.filter((id) => !wanted.has(id) && !this.#items.has(id));
+      for (const id of gone) void removeKey(mediaKey(id)).catch(() => undefined);
+      return ids.filter((id) => !gone.includes(id));
+    }).catch(() => undefined);
+  }
+
+  /** Forgets every stored file. */
+  static async clear(): Promise<void> {
+    const ids = (await readKey<string[]>(indexKey).catch(() => undefined)) ?? [];
+    await Promise.all([...ids.map((id) => removeKey(mediaKey(id)).catch(() => undefined)), removeKey(indexKey).catch(() => undefined)]);
+  }
+
+  dispose(): void {
+    for (const item of this.#items.values()) {
+      item.small?.close();
+      item.full?.close();
+    }
+    this.#items.clear();
+    this.#listeners.clear();
+  }
+}

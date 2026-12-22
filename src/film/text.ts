@@ -1,0 +1,144 @@
+// Setting a headline: the largest size that fits its place, broken into lines
+// of about the same length. Everything is measured once, in units of the font
+// size, so a thumbnail breaks its lines exactly like the finished video.
+import type { TextStyle } from "./types";
+
+/** How wide a text runs, and how tall its capitals are, for one style. In units of the font size. */
+export type Ruler = { width: (text: string) => number; cap: number };
+
+export type Room = {
+  width: number;
+  height: number;
+  /** The largest and the smallest size to try. */
+  size: number;
+  small: number;
+  lines: number;
+  /** Keep to one line as long as it does not have to shrink below this share of the largest size. */
+  single?: number;
+};
+
+export type Lines = {
+  lines: string[];
+  size: number;
+  /** From one baseline to the next. */
+  leading: number;
+  /** Height of the capitals. */
+  cap: number;
+  width: number;
+  /** From the top of the first capital to the last baseline. */
+  height: number;
+};
+
+const joinedScripts = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}]/u;
+const tallScripts = /[\p{Script=Arabic}\p{Script=Devanagari}\p{Script=Bengali}\p{Script=Thai}\p{Script=Tibetan}]/u;
+const opening = /[([{「『（【《〈“‘«]$/u;
+const following = /^[\p{Pe}\p{Pf}\p{Po}ー々]/u;
+
+type Piece = { text: string; space: boolean };
+
+/** Languages without spaces break between words all the same; punctuation stays with its word. */
+function segments(run: string): string[] {
+  if (!joinedScripts.test(run)) return [run];
+  const parts = typeof Intl.Segmenter === "function" ? [...new Intl.Segmenter(undefined, { granularity: "word" }).segment(run)].map((part) => part.segment) : [...run];
+  const list: string[] = [];
+  for (const part of parts) {
+    const last = list.at(-1);
+    if (last !== undefined && (following.test(part) || opening.test(last))) list[list.length - 1] = last + part;
+    else list.push(part);
+  }
+  return list;
+}
+
+function piecesOf(line: string): Piece[] {
+  return line
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .flatMap((run) => segments(run).map((text, index) => ({ text, space: index === 0 })));
+}
+
+/** Letters as people see them, so an accent or an emoji is never cut apart. */
+const letters = (text: string): string[] => (typeof Intl.Segmenter === "function" ? [...new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(text)].map((part) => part.segment) : [...text]);
+
+/** Fills lines up to a width. A word that is wider than a whole line is broken only when `force` is set. */
+function fill(paragraphs: readonly Piece[][], width: number, ruler: Ruler, force: boolean): string[] {
+  const lines: string[] = [];
+  for (const pieces of paragraphs) {
+    let line = "";
+    for (const piece of pieces) {
+      const longer = line && piece.space ? `${line} ${piece.text}` : line + piece.text;
+      if (!line || ruler.width(longer) <= width) {
+        line = longer;
+      } else {
+        lines.push(line);
+        line = piece.text;
+      }
+      if (!force || ruler.width(line) <= width) continue;
+      let part = "";
+      for (const letter of letters(line)) {
+        if (part && ruler.width(part + letter) > width) {
+          lines.push(part);
+          part = letter;
+        } else part += letter;
+      }
+      line = part;
+    }
+    if (line) lines.push(line);
+  }
+  return lines;
+}
+
+const widest = (lines: readonly string[], ruler: Ruler): number => lines.reduce((most, line) => Math.max(most, ruler.width(line)), 0);
+
+/** The same number of lines, but as even as they can be. */
+function balance(paragraphs: readonly Piece[][], lines: string[], width: number, ruler: Ruler): string[] {
+  if (lines.length < 2 || lines.length === paragraphs.length) return lines;
+  let low = width / 2;
+  let high = width;
+  let best = lines;
+  for (let step = 0; step < 9; step += 1) {
+    const middle = (low + high) / 2;
+    const next = fill(paragraphs, middle, ruler, false);
+    if (next.length <= lines.length && widest(next, ruler) <= middle) {
+      best = next;
+      high = middle;
+    } else low = middle;
+  }
+  return best;
+}
+
+export function leadingOf(style: TextStyle, text: string): number {
+  if (tallScripts.test(text)) return 1.4;
+  if (style === "Poster") return joinedScripts.test(text) ? 1.1 : 0.88;
+  return joinedScripts.test(text) ? 1.25 : 1.12;
+}
+
+export function fitText(text: string, style: TextStyle, room: Room, ruler: Ruler): Lines | null {
+  const paragraphs = text
+    .split("\n")
+    .map(piecesOf)
+    .filter((pieces) => pieces.length);
+  if (!paragraphs.length) return null;
+  const leading = leadingOf(style, text);
+  const tall = (count: number, size: number): number => (ruler.cap + (count - 1) * leading) * size;
+  const set = (lines: string[], size: number): Lines => ({ lines, size, leading: leading * size, cap: ruler.cap * size, width: widest(lines, ruler) * size, height: tall(lines.length, size) });
+
+  // A headline often reads best on one line, even a little smaller.
+  if (room.single && paragraphs.length === 1) {
+    const [line] = fill(paragraphs, Number.POSITIVE_INFINITY, ruler, false);
+    const size = Math.min(room.size, room.width / ruler.width(line));
+    if (size >= room.size * room.single) return set([line], size);
+  }
+  for (let size = room.size; size > room.small; size *= 0.96) {
+    const width = room.width / size;
+    const lines = fill(paragraphs, width, ruler, false);
+    if (lines.length <= room.lines && tall(lines.length, size) <= room.height && widest(lines, ruler) <= width) return set(balance(paragraphs, lines, width, ruler), size);
+  }
+  return set(fill(paragraphs, room.width / room.small, ruler, true).slice(0, Math.max(1, room.lines + 2)), room.small);
+}
+
+/** The direction of the first letter decides, as it does in a text field. */
+export function directionOf(text: string): "ltr" | "rtl" {
+  const first = text.match(/\p{Letter}/u)?.[0] ?? "";
+  return /[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Syriac}\p{Script=Thaana}]/u.test(first) ? "rtl" : "ltr";
+}

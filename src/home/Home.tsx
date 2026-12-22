@@ -1,0 +1,167 @@
+"use client";
+// The home page is an edit bay with a film about itself on the desk. The film
+// is a real one: it can be scrubbed, rewritten, filled with other pictures and
+// taken along to the editor.
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { explain } from "@/film/media-error";
+import { presented, sampleFilm } from "@/film/sample";
+import { lengthOf } from "@/film/schedule";
+import type { Film, Format } from "@/film/types";
+import { t } from "@/i18n";
+import { toast, useCommands, useIntake } from "@/kit";
+import { leaveFilm } from "@/player/handover";
+import { Library } from "@/player/library";
+import { useMedia, usePlayer, usePlaying, useSupplies, useVisible } from "@/player/use-player";
+import type { SongFacts } from "@/sound/facts";
+import { builtInTrack } from "@/sound/tracks";
+import { useLocale } from "@/use-locale";
+import { Beat } from "./Beat";
+import { Delivery } from "./Delivery";
+import { Hero } from "./Hero";
+import { Moves } from "./Moves";
+import { Shapes } from "./Shapes";
+import "./home.css";
+
+export function Home({ song }: { song: SongFacts }) {
+  const language = useLocale();
+  const [film, setFilm] = useState<Film>(() => sampleFilm(false));
+  const [touched, setTouched] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const [library] = useState(() => new Library());
+  const player = usePlayer(lengthOf(film.shots), { muted: true, loop: true });
+  const playing = usePlaying(player);
+  const calm = useMedia("(prefers-reduced-motion: reduce)");
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the headlines follow the language
+  const shown = useMemo(() => presented(film), [film, language]);
+  const supplies = useSupplies(shown.shots, library.still, library.small);
+  const [hero, heroSeen] = useVisible<HTMLElement>();
+  const [shapes, shapesSeen] = useVisible<HTMLElement>();
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: in Arabic and Urdu the sample is a mirror image
+  useEffect(() => {
+    if (!touched) setFilm(sampleFilm());
+  }, [language, touched]);
+  useEffect(() => library.onChange(player.refresh), [library, player]);
+
+  // It runs by itself, without sound, while someone can see it.
+  const running = useRef(true);
+  const seen = heroSeen || shapesSeen;
+  useEffect(() => {
+    if (!supplies || calm) return;
+    if (seen && running.current) player.play();
+    else if (!seen) player.pause();
+  }, [player, supplies, calm, seen]);
+  const toggle = useCallback(() => {
+    player.toggle();
+    running.current = player.playing;
+  }, [player]);
+  const resume = useRef(false);
+  const skim = useCallback(
+    (skimming: boolean) => {
+      if (skimming) {
+        resume.current = player.playing;
+        player.pause();
+      } else if (resume.current) player.play();
+    },
+    [player],
+  );
+  const step = (by: number) => {
+    player.pause();
+    running.current = false;
+    player.seek(player.time + by);
+  };
+
+  const change = (next: Film) => {
+    setTouched(true);
+    setFilm(next);
+  };
+
+  const intake = useIntake({
+    accept: ".png,.jpg,.jpeg,.webp,.avif,.gif,.bmp",
+    multiple: true,
+    dropText: t("Drop your screenshots into the film"),
+    onFiles: async (files) => {
+      const added: { id: string; name: string }[] = [];
+      for (const file of files.slice(0, 12)) {
+        try {
+          added.push({ id: await library.addPicture(file), name: file.name });
+        } catch (error) {
+          toast.error(t("{name} was left out.", { name: file.name }), { description: t(explain(error)) });
+        }
+      }
+      if (!added.length) return;
+      const before = film;
+      const standing = added.every(({ id }) => {
+        const size = library.small(id);
+        return size && size.height > size.width * 1.4;
+      });
+      change({
+        ...film,
+        look: { ...film.look, frame: standing ? "Phone" : film.look.frame },
+        shots: film.shots.map((shot, index) => {
+          const slot = shot.picture && "sample" in shot.picture ? shot.picture.sample : index;
+          const { id, name } = added[slot % added.length];
+          return { ...shot, picture: { media: id }, name };
+        }),
+      });
+      player.seek(0);
+      toast.success(t("Your screenshots are in the film."), {
+        id: "pictures",
+        action: {
+          label: t("Undo"),
+          onClick: () => {
+            setFilm(before);
+            setTouched(touched);
+          },
+        },
+      });
+    },
+  });
+
+  const open = async (format?: Format) => {
+    if (leaving) return;
+    setLeaving(true);
+    player.pause();
+    if (touched || format) {
+      const kept = await leaveFilm(format ? { ...film, format } : film, player.time, library);
+      if (!kept) {
+        setLeaving(false);
+        toast.error(t("This browser does not let the film travel to the editor."), { description: t("It may be a private window, or its storage is full. The editor opens with the sample film instead.") });
+        return;
+      }
+    }
+    location.href = "/editor/";
+  };
+
+  useCommands([
+    { id: "play", title: playing ? t("Pause") : t("Play"), group: t("Film"), keys: "space", run: toggle, when: heroSeen },
+    { id: "back", title: t("Step back"), group: t("Film"), keys: "arrowleft", run: () => step(-0.1), when: heroSeen, onlyKeys: true },
+    { id: "forward", title: t("Step forward"), group: t("Film"), keys: "arrowright", run: () => step(0.1), when: heroSeen, onlyKeys: true },
+    { id: "back-more", title: t("One second back"), group: t("Film"), keys: "shift+arrowleft", run: () => step(-1), when: heroSeen, onlyKeys: true },
+    { id: "forward-more", title: t("One second forward"), group: t("Film"), keys: "shift+arrowright", run: () => step(1), when: heroSeen, onlyKeys: true },
+    { id: "open", title: t("Open this film in the editor"), group: t("Film"), run: () => void open() },
+    { id: "pictures", title: t("Use my screenshots"), group: t("Film"), keys: "mod+o", run: intake.pick },
+  ]);
+
+  const listen = () => {
+    const muted = !player.muted;
+    player.setMuted(muted);
+    if (muted || !film.sound) return;
+    const { volume, start, fade } = film.sound;
+    builtInTrack()
+      .then(({ buffer }) => player.setSound({ buffer, volume, start, fade }))
+      .catch(() => toast.error(t("The sound could not be made in this browser.")));
+    if (!player.playing) toggle();
+  };
+
+  return (
+    <>
+      {intake.field}
+      <Hero place={hero} film={shown} player={player} supplies={supplies} song={song} onFilm={change} onToggle={toggle} onListen={listen} onSkim={skim} onPictures={intake.pick} onOpen={() => void open()} leaving={leaving} />
+      <Shapes place={shapes} film={shown} player={player} supplies={supplies} onOpen={(format) => void open(format)} />
+      <Beat song={song} supplies={supplies} onPlay={() => player.pause()} />
+      <Moves supplies={supplies} />
+      <Delivery onOpen={() => void open()} leaving={leaving} />
+    </>
+  );
+}

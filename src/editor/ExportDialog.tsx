@@ -1,0 +1,220 @@
+"use client";
+import { ImageDown, Save, X } from "lucide-react";
+import { type RefObject, useEffect, useState } from "react";
+import type { Supplies } from "@/film/paint";
+import { lengthOf, startsOf } from "@/film/schedule";
+import type { Film } from "@/film/types";
+import { t } from "@/i18n";
+import { readableSize, save } from "@/kit";
+import { type Estimate, measure } from "@/output/measure";
+import { codecFor, type Container, type Preset, presets, sizeFor, soundCodecFor } from "@/output/presets";
+import { recordingType } from "@/output/record";
+import type { Job, Order } from "@/output/use-export";
+import type { Library } from "@/player/library";
+import { decimal, seconds } from "@/player/time";
+import type { Track } from "@/sound/tracks";
+import { useLocale } from "@/use-locale";
+
+type Props = {
+  dialog: RefObject<HTMLDialogElement | null>;
+  open: boolean;
+  onClose: () => void;
+  film: Film;
+  supplies: Supplies | null;
+  library: Library;
+  track: Track | null;
+  job: Job;
+  onStart: (order: Order) => void;
+  onCancel: () => void;
+  onAgain: () => void;
+  onFrame: (side: number) => void;
+  onProject: () => void;
+};
+
+type Found = { able: boolean; estimate: Estimate | null };
+
+/** Twelve seconds, two minutes: nobody needs it finer. */
+function duration(time: number): string {
+  if (time < 90) return t("{count} s", { count: decimal(Math.max(1, time < 10 ? Math.round(time) : Math.round(time / 5) * 5), 0) });
+  return t("{count} min", { count: decimal(time / 60, time < 600 ? 1 : 0) });
+}
+
+export function ExportDialog({ dialog, open, onClose, film, supplies, library, track, job, onStart, onCancel, onAgain, onFrame, onProject }: Props) {
+  useLocale();
+  const [container, setContainer] = useState<Container>("mp4");
+  const [chosen, setChosen] = useState<Preset["id"]>("standard");
+  const [found, setFound] = useState<Partial<Record<string, Found>>>({});
+  const [sound, setSound] = useState<"aac" | "opus" | null>(null);
+  const working = job.state === "working";
+  const loud = !!film.sound && film.sound.volume > 0;
+
+  // Tries a few real frames in every size, one size after the other.
+  useEffect(() => {
+    if (!open || !supplies || working) return;
+    const control = new AbortController();
+    setFound({});
+    void (async () => {
+      const codec = await soundCodecFor(container);
+      if (!control.signal.aborted) setSound(codec?.name ?? null);
+      for (const preset of presets) {
+        const { width, height } = sizeFor(film.format, preset.side);
+        const able = !!(await codecFor(container, width, height, preset.rate));
+        if (control.signal.aborted) return;
+        setFound((before) => ({ ...before, [preset.id]: { able, estimate: before[preset.id]?.estimate ?? null } }));
+      }
+      for (const preset of [presets[1], presets[0], presets[2], presets[3]]) {
+        try {
+          const estimate = await measure(film, supplies, library, container, preset, loud, control.signal);
+          if (control.signal.aborted) return;
+          setFound((before) => ({ ...before, [preset.id]: { able: !!estimate, estimate } }));
+        } catch {
+          if (control.signal.aborted) return;
+          setFound((before) => ({ ...before, [preset.id]: { able: false, estimate: null } }));
+        }
+      }
+    })();
+    return () => control.abort();
+  }, [open, supplies, working, container, film, library, loud]);
+
+  const none = presets.every(({ id }) => found[id]?.able === false);
+  const record = none && recordingType() !== null;
+  const preset = presets.find(({ id }) => id === chosen) ?? presets[1];
+  const ready = record || found[chosen]?.able === true;
+  const length = lengthOf(film.shots);
+
+  return (
+    // biome-ignore lint/a11y/useKeyWithClickEvents: Escape closes a dialog without any help
+    <dialog
+      ref={dialog}
+      className="export"
+      aria-labelledby="export-title"
+      onClose={onClose}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) event.currentTarget.close();
+      }}
+    >
+      <div className="export-head">
+        <h2 id="export-title">{t("Export video")}</h2>
+        <p data-user-content="">{t("{length}, {format}", { length: seconds(length), format: film.format })}</p>
+        <button type="button" className="icon-button" aria-label={t("Close")} onClick={() => dialog.current?.close()}>
+          <X size={22} aria-hidden="true" />
+        </button>
+      </div>
+
+      {job.state === "working" ? (
+        <div className="export-run">
+          <Blocks film={job.film} share={job.share} />
+          <p className="export-count">
+            <strong>{t("{count} %", { count: decimal(Math.floor(job.share * 100), 0) })}</strong>
+            <span>{job.left === null ? t("Working on the first frames…") : t("about {time} left", { time: duration(job.left) })}</span>
+          </p>
+          <p>{t("You can close this window and go on editing. The export keeps the film as it was when you started.")}</p>
+          <button type="button" className="key" onClick={onCancel}>
+            {t("Cancel export")}
+          </button>
+        </div>
+      ) : job.state === "done" ? (
+        <div className="export-run">
+          <Blocks film={film} share={1} />
+          <p className="export-count">
+            <strong>{t("Saved")}</strong>
+            <span data-user-content="">{job.name}</span>
+          </p>
+          <p>
+            {t("{size} pixels, {bytes}", { size: `${job.result.width} × ${job.result.height}`, bytes: readableSize(job.result.blob.size) })}
+            {job.result.sound === "opus" && job.result.blob.type === "video/mp4" ? ` ${t("The sound is Opus, because this browser cannot make AAC. QuickTime and older players may stay silent.")}` : ""}
+          </p>
+          <div className="row">
+            <button type="button" className="key" onClick={() => save(job.result.blob, job.name)}>
+              {t("Save it again")}
+            </button>
+            <button type="button" className="key" onClick={onAgain}>
+              {t("Export another size")}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (supplies && ready) onStart({ film, supplies, library, track: loud ? (track?.buffer ?? null) : null, container, preset, record });
+          }}
+        >
+          {job.state === "failed" ? (
+            <p className="export-error" role="alert">
+              {t(job.why)}
+            </p>
+          ) : null}
+          <fieldset className="presets">
+            <legend className="unseen">{t("Size")}</legend>
+            {presets.map((one) => {
+              const { width, height } = sizeFor(film.format, one.side);
+              const { able, estimate } = found[one.id] ?? {};
+              const closed = able === false && !record;
+              return (
+                <label key={one.id} data-current={one.id === chosen || undefined} data-closed={closed || undefined}>
+                  <input type="radio" name="preset" value={one.id} checked={one.id === chosen} disabled={closed} onChange={() => setChosen(one.id)} />
+                  <strong>{t(one.title)}</strong>
+                  <span className="preset-use">{closed ? t("This browser cannot make this size.") : t(one.use)}</span>
+                  <span className="preset-size" data-user-content="" data-ltr="">
+                    {width} × {height}, {one.rate} fps
+                  </span>
+                  <span className="preset-cost" data-pending={(!closed && !estimate && !record) || undefined}>
+                    {closed ? "" : record ? t("takes {time}", { time: duration(length) }) : estimate ? t("about {size}, takes {time}", { size: readableSize(estimate.bytes), time: duration(estimate.seconds) }) : t("Trying it out…")}
+                  </span>
+                </label>
+              );
+            })}
+          </fieldset>
+          {record ? (
+            <p className="hint">{t("This browser cannot encode video by itself, so the film is played once and recorded. Keep this tab in front until it is done.")}</p>
+          ) : none ? (
+            <p className="hint">{t("This browser can neither encode nor record video. Save the project and open it in another browser.")}</p>
+          ) : (
+            <div className="export-kind">
+              <fieldset className="choice words">
+                <legend>{t("Format")}</legend>
+                <div className="choice-row">
+                  {(["mp4", "webm"] as const).map((one) => (
+                    <label key={one} data-current={one === container || undefined}>
+                      <input type="radio" name="container" checked={one === container} onChange={() => setContainer(one)} />
+                      <span translate="no">{one === "mp4" ? "MP4" : "WebM"}</span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+              <p className="hint">{container === "mp4" ? (sound === "opus" && loud ? t("MP4 plays almost everywhere. This browser can only add the sound as Opus, which QuickTime does not play.") : t("MP4 plays almost everywhere.")) : t("WebM is made for websites. Phones and slides often want MP4.")}</p>
+            </div>
+          )}
+          <button type="submit" className="key main" disabled={!supplies || !ready}>
+            {t("Export video")}
+          </button>
+          <div className="export-more">
+            <button type="button" className="key" onClick={() => onFrame(preset.side)}>
+              <ImageDown size={18} aria-hidden="true" />
+              {t("Save this frame as a PNG")}
+            </button>
+            <button type="button" className="key" onClick={onProject}>
+              <Save size={18} aria-hidden="true" />
+              {t("Save project")}
+            </button>
+          </div>
+        </form>
+      )}
+    </dialog>
+  );
+}
+
+/** The export runs over the film like the playhead does. */
+function Blocks({ film, share }: { film: Film; share: number }) {
+  const length = lengthOf(film.shots);
+  const starts = startsOf(film.shots);
+  return (
+    <div className="blocks" role="progressbar" aria-label={t("Export video")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.floor(share * 100)} data-ltr="">
+      {film.shots.map((shot, index) => (
+        <i key={shot.id} style={{ left: `${(100 * starts[index]) / length}%`, width: `${(100 * shot.seconds) / length}%` }} data-done={share * length >= starts[index] + shot.seconds - 0.01 || undefined} />
+      ))}
+      <b style={{ left: `${100 * share}%` }} />
+    </div>
+  );
+}

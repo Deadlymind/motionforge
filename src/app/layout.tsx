@@ -1,27 +1,39 @@
+import type { Metadata, Viewport } from "next";
+import type { ReactNode } from "react";
+import { Arrive } from "@/kit/Arrive";
+import { fonts } from "./fonts";
 import { LanguageRuntime } from "./language";
-import type { Metadata } from "next";
-import "@fontsource-variable/dm-sans/index.css";
-import "@fontsource-variable/space-grotesk/index.css";
+import { product } from "./product";
+import { Shell } from "./shell";
 import "./globals.css";
-import { product as p } from "./product";
-import { Shell } from "./chrome";
+
+const title = `${product.name} — ${product.headline.replace(/\.$/, "")}`;
+
 export const metadata: Metadata = {
-  metadataBase: new URL(p.url),
-  title: p.name + " — " + p.headline.replace(/\.$/, ""),
-  description: p.guide,
+  metadataBase: new URL(product.url),
+  title,
+  description: product.description,
+  applicationName: product.name,
   alternates: { canonical: "/" },
-  openGraph: {
-    title: p.name,
-    description: p.headline,
-    url: p.url,
-    type: "website",
-  },
-  twitter: { card: "summary_large_image" },
+  icons: { icon: [{ url: "/icon.svg", type: "image/svg+xml", sizes: "any" }], apple: "/icons/apple.png" },
+  openGraph: { title, description: product.description, url: "/", siteName: product.name, type: "website", images: [{ url: "/social/en.png", width: 1200, height: 630 }] },
+  twitter: { card: "summary_large_image", title, description: product.description, images: ["/social/en.png"] },
 };
-export default function Layout({ children }: { children: React.ReactNode }) {
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f3f3ef" },
+    { media: "(prefers-color-scheme: dark)", color: "#282b30" },
+  ],
+};
+
+export default function Layout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en" className={fonts} suppressHydrationWarning>
       <body>
+        <Arrive />
         <Shell>{children}</Shell>
         <LanguageRuntime />
       </body>
