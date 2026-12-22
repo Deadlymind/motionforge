@@ -12,7 +12,6 @@ import { recordingType } from "@/output/record";
 import type { Job, Order } from "@/output/use-export";
 import type { Library } from "@/player/library";
 import { decimal, seconds } from "@/player/time";
-import type { Track } from "@/sound/tracks";
 import { useLocale } from "@/use-locale";
 import { Check } from "./controls";
 
@@ -23,7 +22,6 @@ type Props = {
   film: Film;
   supplies: Supplies | null;
   library: Library;
-  track: Track | null;
   job: Job;
   onStart: (order: Order) => void;
   onCancel: () => void;
@@ -53,7 +51,7 @@ function focusFirst(field: HTMLInputElement | null, wanted: boolean): void {
   field?.toggleAttribute("autofocus", wanted);
 }
 
-export function ExportDialog({ dialog, open, onClose, film, supplies, library, track, job, onStart, onCancel, onAgain, onFrame, onProject }: Props) {
+export function ExportDialog({ dialog, open, onClose, film, supplies, library, job, onStart, onCancel, onAgain, onFrame, onProject }: Props) {
   useLocale();
   const [container, setContainer] = useState<Container>("mp4");
   const [chosen, setChosen] = useState<Preset["id"]>("standard");
@@ -155,7 +153,7 @@ export function ExportDialog({ dialog, open, onClose, film, supplies, library, t
         <form
           onSubmit={(event) => {
             event.preventDefault();
-            if (supplies && ready) onStart({ film, supplies, library, track: loud ? (track?.buffer ?? null) : null, container, preset, record });
+            if (supplies && ready) onStart({ film, supplies, library, container, preset, record });
           }}
         >
           <div className="export-body">

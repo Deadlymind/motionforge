@@ -295,7 +295,7 @@ export function FilmPanel({ desk }: Props) {
 const counts = [1, 2, 4] as const;
 export function SoundPanel({ desk }: Props) {
   useLocale();
-  const { film, heard, track, tempo, beats, edit } = desk;
+  const { film, heard, track, lost, tempo, beats, edit } = desk;
   const touch = useMedia("(hover: none)");
   const { sound } = film;
   if (!sound)
@@ -342,7 +342,7 @@ export function SoundPanel({ desk }: Props) {
       <div className="group beats">
         <h3>{t("Beats")}</h3>
         {heard === null ? (
-          <p aria-live="polite">{t("Finding the beats…")}</p>
+          <p aria-live="polite">{lost ? t("The music of this film is missing. Add it again, or remove it.") : t("Finding the beats…")}</p>
         ) : steady ? (
           <>
             <p>{t("{tempo} beats a minute. Each one is a tick on the sound track.", { tempo: decimal(tempo ?? 0, 0) })}</p>

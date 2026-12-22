@@ -63,7 +63,7 @@ type SliderProps = {
 /** A slider with a field beside it, for those who know the number. */
 export function Slider({ label, value, min, max, step, reach = max, unit, onChange, disabled, hint }: SliderProps) {
   const id = useId();
-  const places = step >= 1 ? 0 : step >= 0.1 ? 1 : 2;
+  const places = step >= 1 ? 0 : 2;
   const written = String(Number(value.toFixed(places)));
   const [draft, setDraft] = useState<string | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: a change from elsewhere, for example undo, wins over a half-typed number

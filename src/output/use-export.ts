@@ -10,7 +10,7 @@ import { type Library, mediaOf } from "@/player/library";
 import { type Container, type Preset, sizeFor } from "./presets";
 import { type Rendered, wasStopped } from "./render";
 
-export type Order = { film: Film; supplies: Supplies; library: Library; track: AudioBuffer | null; container: Container; preset: Preset; /** Play and record, because this browser cannot encode. */ record: boolean };
+export type Order = { film: Film; supplies: Supplies; library: Library; container: Container; preset: Preset; /** Play and record, because this browser cannot encode. */ record: boolean };
 export type Job =
   | { state: "idle" }
   | { state: "working"; share: number; /** Seconds, once it can be told. */ left: number | null; film: Film }
@@ -27,7 +27,7 @@ export function useExport() {
     if (running.current) return;
     const control = new AbortController();
     running.current = control;
-    const { film } = order;
+    const { film, library } = order;
     setJob({ state: "working", share: 0, left: null, film });
     const started = performance.now();
     let told = 0;
@@ -39,9 +39,13 @@ export function useExport() {
       setJob({ state: "working", share: done / total, left: spent > 1.2 && done ? (spent / done) * (total - done) : null, film });
     };
     try {
-      const missing = mediaOf(film).some((id) => !order.library.has(id));
+      const missing = mediaOf({ ...film, sound: null }).some((id) => !library.has(id));
       if (missing) throw new MediaError("A picture of this film is missing. Replace it, then export.");
-      const result = order.record ? await (await import("./record")).recordFilm({ ...order, signal: control.signal, onProgress }) : await (await import("./render")).renderFilm({ ...order, signal: control.signal, onProgress });
+      // Someone quick may be here before the music has been read.
+      const track = film.sound?.volume ? (await library.track(film.sound.media)).buffer : null;
+      control.signal.throwIfAborted();
+      const rest = { ...order, track, signal: control.signal, onProgress };
+      const result = order.record ? await (await import("./record")).recordFilm(rest) : await (await import("./render")).renderFilm(rest);
       const name = nameOf(film, result.blob.type.endsWith("webm") ? "webm" : "mp4");
       save(result.blob, name);
       setJob({ state: "done", name, result, seconds: (performance.now() - started) / 1000 });

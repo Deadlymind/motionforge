@@ -32,6 +32,8 @@ export function Home({ song }: { song: SongFacts }) {
   const [touched, setTouched] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [library] = useState(() => new Library());
+  const latest = useRef(film);
+  latest.current = film;
   const player = usePlayer(lengthOf(film.shots), { muted: true, loop: true });
   const playing = usePlaying(player);
   const calm = useMedia("(prefers-reduced-motion: reduce)");
@@ -106,7 +108,7 @@ export function Home({ song }: { song: SongFacts }) {
     onFiles: async (files) => {
       const added: { id: string; name: string }[] = [];
       const bad: LeftOut[] = [];
-      const room = film.shots.length;
+      const room = latest.current.shots.length;
       for (const file of files.slice(0, room)) {
         try {
           added.push({ id: await library.addPicture(file), name: file.name });
@@ -116,17 +118,18 @@ export function Home({ song }: { song: SongFacts }) {
       }
       tellLeftOut(bad);
       if (!added.length) return;
-      const before = film;
+      // It may have been changed while the pictures were read.
+      const before = latest.current;
       const standing = added.every(({ id }) => {
         const size = library.small(id);
         return size && size.height > size.width * 1.4;
       });
       // A few pictures come back like those of the sample. When there are more, every shot gets its own.
-      const samples = new Set(film.shots.map(({ picture }) => (picture && "sample" in picture ? picture.sample : null))).size;
+      const samples = new Set(before.shots.map(({ picture }) => (picture && "sample" in picture ? picture.sample : null))).size;
       change({
-        ...film,
-        look: { ...film.look, frame: standing ? "Phone" : film.look.frame },
-        shots: film.shots.map((shot, index) => {
+        ...before,
+        look: { ...before.look, frame: standing ? "Phone" : before.look.frame },
+        shots: before.shots.map((shot, index) => {
           const slot = added.length <= samples && shot.picture && "sample" in shot.picture ? shot.picture.sample : index;
           const { id, name } = added[slot % added.length];
           return { ...shot, picture: { media: id }, name };
@@ -147,19 +150,27 @@ export function Home({ song }: { song: SongFacts }) {
     },
   });
 
-  const open = async (format?: Format) => {
+  // Someone who comes back may find the page as it was left.
+  useEffect(() => {
+    const back = () => setLeaving(false);
+    window.addEventListener("pageshow", back);
+    return () => window.removeEventListener("pageshow", back);
+  }, []);
+  const goToEditor = () => {
+    location.href = "/editor/";
+  };
+  /** Takes this film along, at the moment where it stands. */
+  const open = async (format: Format = film.format) => {
     if (leaving) return;
     setLeaving(true);
     player.pause();
-    if (touched || format) {
-      const kept = await leaveFilm(format ? { ...film, format } : film, player.time, library);
-      if (!kept) {
-        setLeaving(false);
-        toast.error(t("This browser does not let the film travel to the editor."), { description: t("It may be a private window, or its storage is full. The editor opens with the sample film instead.") });
-        return;
-      }
-    }
-    location.href = "/editor/";
+    const along = await leaveFilm({ ...film, format }, player.time, library);
+    if (along || (!touched && format === film.format)) return goToEditor();
+    setLeaving(false);
+    toast.error(t("This browser does not let the film travel to the editor."), {
+      description: t("It may be a private window, or its storage is full. The editor would open with the sample film."),
+      action: { label: t("Open the editor"), onClick: goToEditor },
+    });
   };
 
   useCommands([
@@ -176,6 +187,7 @@ export function Home({ song }: { song: SongFacts }) {
     const muted = !player.muted;
     player.setMuted(muted);
     if (muted || !film.sound) return;
+    player.wake();
     const { volume, start, fade } = film.sound;
     builtInTrack()
       .then(({ buffer }) => player.setSound({ buffer, volume, start, fade }))
@@ -190,7 +202,7 @@ export function Home({ song }: { song: SongFacts }) {
       <Shapes place={shapes} film={shown} player={player} supplies={supplies} onOpen={(format) => void open(format)} />
       <Beat song={song} supplies={supplies} onPlay={() => player.pause()} />
       <Moves supplies={supplies} />
-      <Delivery onOpen={() => void open()} leaving={leaving} />
+      <Delivery onOpen={() => (touched ? void open() : goToEditor())} leaving={leaving} />
     </>
   );
 }

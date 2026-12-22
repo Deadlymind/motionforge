@@ -5,7 +5,7 @@ import { Music } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { changeShot } from "@/film/edit";
 import { explain } from "@/film/media-error";
-import { isSample, presented } from "@/film/sample";
+import { presented } from "@/film/sample";
 import { lengthOf } from "@/film/schedule";
 import { t } from "@/i18n";
 import { toast, useCommands } from "@/kit";
@@ -35,7 +35,7 @@ export function Editor({ song }: { song: SongFacts }) {
   const language = useLocale();
   const seekLater = useRef<(time: number) => void>(() => undefined);
   const filing = useFilm((time) => requestAnimationFrame(() => seekLater.current(time)));
-  const { library, history, film, attempt, booted, draft, kept, changedAt } = filing;
+  const { library, history, film, attempt, booted, draft, loose, kept, changedAt } = filing;
   // biome-ignore lint/correctness/useExhaustiveDependencies: the headlines follow the language
   const shown = useMemo(() => presented(film), [film, language]);
   const length = lengthOf(film.shots);
@@ -84,7 +84,7 @@ export function Editor({ song }: { song: SongFacts }) {
     setSheet(false);
   };
   const soundtrack = useSoundtrack({ film, length, library, player, song, booted });
-  const { heard, track, beats } = soundtrack;
+  const { heard, lost, beats } = soundtrack;
   const files = useFiles({ library, film, shown, index, opened: filing.opened, attempt, goTo: (to, of) => visit(player, of, to), undo: history.undo });
   const desk = useDesk({ filing, files, soundtrack, player, shown, index, supplies, snap, setSnap, write, setAiming: aimAt, announce: setNews });
 
@@ -115,7 +115,7 @@ export function Editor({ song }: { song: SongFacts }) {
     setTab(next);
     if (next !== "camera") setAiming(null);
   };
-  const keeping: Keeping = draft.refused || !library.keeps ? "refused" : booted && isSample(film) && draft.savedAt === null ? "sample" : kept && draft.savedAt !== null && draft.savedAt >= changedAt ? "saved" : "saving";
+  const keeping: Keeping = draft.refused || !library.keeps ? "refused" : booted && loose && film === history.value ? "sample" : kept && draft.savedAt !== null && draft.savedAt >= changedAt ? "saved" : "saving";
 
   return (
     <div
@@ -165,12 +165,12 @@ export function Editor({ song }: { song: SongFacts }) {
           },
         }}
         silence={
-          film.sound ? (
+          film.sound && !lost ? (
             <span>{t("Finding the beats…")}</span>
           ) : (
             <button type="button" onClick={files.addSound}>
               <Music size={17} aria-hidden="true" />
-              {t("Add music")}
+              {film.sound ? t("The music of this film is missing. Add it again, or remove it.") : t("Add music")}
             </button>
           )
         }
@@ -185,7 +185,6 @@ export function Editor({ song }: { song: SongFacts }) {
         film={shown}
         supplies={supplies}
         library={library}
-        track={track}
         job={job}
         onStart={(order) => void startExport(order)}
         onCancel={cancel}

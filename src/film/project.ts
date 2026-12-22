@@ -136,7 +136,7 @@ export function pack(film: Film, file: (id: string) => File | undefined): Blob {
   const ids = [...new Set([...film.shots.flatMap(({ picture }) => (picture && "media" in picture ? [picture.media] : [])), ...(film.sound?.media ? [film.sound.media] : [])])];
   const files = ids.map((id) => {
     const found = file(id);
-    if (!found) throw new MediaError("A picture of this film is missing, so the project cannot be saved. Replace it first.");
+    if (!found) throw new MediaError("A file of this film is missing, so the project cannot be saved. Add it again first.");
     return { id, found };
   });
   const manifest = new Blob([JSON.stringify({ version, film, files: files.map(({ id, found }) => ({ id, name: found.name, type: found.type, size: found.size })) })]);

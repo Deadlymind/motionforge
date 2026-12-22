@@ -7,7 +7,7 @@ import type { Still } from "@/film/paint";
 import type { Film } from "@/film/types";
 import { newId } from "@/film/types";
 import { readKey, removeKey, writeKey } from "@/kit";
-import { openTrack, type Track } from "@/sound/tracks";
+import { builtInTrack, openTrack, type Track } from "@/sound/tracks";
 
 export const largestPicture = 35 * 1024 * 1024;
 export const pictureTypes = /^image\/(png|jpeg|webp|avif|gif|bmp)$/;
@@ -22,6 +22,10 @@ type Item = Kept & { id: string; small?: ImageBitmap; full?: ImageBitmap; openin
 
 const mediaKey = (id: string): string => `media:${id}`;
 const indexKey = "media-index";
+/** A lock that every tab with an open film shares, so that no other tab clears its files away. */
+const inUse = "motionforge-media";
+/** Some browsers have locks only on secure pages. */
+const locksHere = (): LockManager | undefined => navigator.locks;
 
 async function shrink(source: ImageBitmap, side: number): Promise<ImageBitmap> {
   const scale = Math.min(1, side / Math.max(source.width, source.height));
@@ -41,6 +45,7 @@ export class Library {
   #clock = 0;
   #index: Promise<unknown> = Promise.resolve();
   #storing = new Set<Promise<void>>();
+  #release: (() => void) | undefined;
   /** False once this browser has refused to store something. */
   keeps = true;
 
@@ -61,9 +66,16 @@ export class Library {
   has(id: string): boolean {
     return this.#items.has(id);
   }
-  /** True when every file of this film is safe in the storage of the browser. */
+  /** True when every file of this film is safe in the storage of the browser. Nobody waits for those that are gone. */
   holds(film: Film): boolean {
-    return mediaOf(film).every((id) => this.#items.get(id)?.stored);
+    return mediaOf(film).every((id) => this.#items.get(id)?.stored ?? true);
+  }
+  /** The music of a film, decoded and studied. Asking twice costs nothing. */
+  async track(media: string | null): Promise<Track> {
+    if (media === null) return builtInTrack();
+    const file = this.file(media);
+    if (!file) throw new MediaError("The music of this film is missing. Add it again, or remove it.");
+    return openTrack(file);
   }
 
   /** What the painter draws: the large picture when it is open, the small copy until then. */
@@ -124,6 +136,12 @@ export class Library {
   async addPicture(file: File, id = newId()): Promise<string> {
     if (file.type && !pictureTypes.test(file.type)) throw new MediaError("Choose PNG, JPEG, WebP, AVIF or GIF images.");
     if (file.size > largestPicture) throw new MediaError("Images must be smaller than 35 MB.");
+    await this.#read(file, id, false);
+    this.#keep(id);
+    return id;
+  }
+
+  async #read(file: File, id: string, stored: boolean): Promise<void> {
     let source: ImageBitmap;
     try {
       source = await createImageBitmap(file);
@@ -132,12 +150,10 @@ export class Library {
     }
     try {
       const { width, height } = source;
-      this.#items.set(id, { id, kind: "image", file, width, height, small: await shrink(source, smallSide), used: ++this.#clock, stored: false });
+      this.#items.set(id, { id, kind: "image", file, width, height, small: await shrink(source, smallSide), used: ++this.#clock, stored });
     } finally {
       source.close();
     }
-    this.#keep(id);
-    return id;
   }
 
   async addSound(file: File, id = newId()): Promise<{ id: string; track: Track }> {
@@ -160,6 +176,7 @@ export class Library {
   async #store(id: string): Promise<void> {
     const item = this.#items.get(id);
     if (!item) return;
+    this.#hold();
     try {
       const { kind, file, width, height } = item;
       await writeKey(mediaKey(id), { kind, file, width, height } satisfies Kept);
@@ -191,7 +208,7 @@ export class Library {
           try {
             const kept = await readKey<Kept>(mediaKey(id));
             if (!kept) throw new Error("missing");
-            if (kept.kind === "image") await this.addPicture(kept.file, id);
+            if (kept.kind === "image") await this.#read(kept.file, id, true);
             else this.#items.set(id, { ...kept, id, used: ++this.#clock, stored: true });
           } catch {
             lost.push(id);
@@ -202,8 +219,25 @@ export class Library {
     return lost;
   }
 
-  /** Removes files from the storage that none of these films uses any more. */
+  /** Removes files from the storage that none of these films uses any more, unless another tab has a film open. */
   async tidy(films: readonly Film[]): Promise<void> {
+    const locks = locksHere();
+    await (locks ? locks.request(inUse, { ifAvailable: true }, (lock) => (lock ? this.#clean(films) : undefined)).catch(() => undefined) : this.#clean(films));
+    this.#hold();
+  }
+
+  /** Tells the other tabs that files are in use here, until this page is left. */
+  #hold(): void {
+    if (this.#release) return;
+    const held = new Promise<void>((resolve) => {
+      this.#release = resolve;
+    });
+    void locksHere()
+      ?.request(inUse, { mode: "shared" }, () => held)
+      .catch(() => undefined);
+  }
+
+  async #clean(films: readonly Film[]): Promise<void> {
     const wanted = new Set(films.flatMap(mediaOf));
     await this.#list((ids) => {
       const gone = ids.filter((id) => !wanted.has(id) && !this.#items.has(id));
@@ -219,6 +253,7 @@ export class Library {
   }
 
   dispose(): void {
+    this.#release?.();
     for (const item of this.#items.values()) {
       item.small?.close();
       item.full?.close();

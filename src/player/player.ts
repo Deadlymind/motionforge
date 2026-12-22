@@ -5,6 +5,7 @@ import { type Mix, startSound, type Voice } from "@/sound/mix";
 
 type Listener = () => void;
 export type Heard = Mix & { buffer: AudioBuffer };
+const isHeard = (sound: Heard | "coming" | null): sound is Heard => sound !== null && sound !== "coming";
 
 const now = (): number => performance.now() / 1000;
 
@@ -16,7 +17,7 @@ export class Player {
   #loop: boolean;
   #stopAt: number | null = null;
   #from = { film: 0, clock: 0 };
-  #sound: Heard | null = null;
+  #sound: Heard | "coming" | null = null;
   #context: AudioContext | undefined;
   #voice: Voice | undefined;
   #request = 0;
@@ -73,11 +74,18 @@ export class Player {
     this.refresh();
   }
 
-  setSound(sound: Heard | null): void {
+  /** "coming" while the music is still being made or read. */
+  setSound(sound: Heard | "coming" | null): void {
     const before = this.#sound;
     this.#sound = sound;
-    const same = before && sound && before.buffer === sound.buffer && before.volume === sound.volume && before.start === sound.start && before.fade === sound.fade;
-    if (this.#playing && !same && (before || sound)) this.#begin();
+    const same = before === sound || (isHeard(before) && isHeard(sound) && before.buffer === sound.buffer && before.volume === sound.volume && before.start === sound.start && before.fade === sound.fade);
+    if (this.#playing && !same) this.#begin();
+  }
+
+  /** Browsers let sound begin only with a click or a key press. This opens the way right then, for music that is still coming. */
+  wake(): void {
+    this.#context ??= new AudioContext({ latencyHint: "interactive" });
+    if (this.#context.state !== "running") void this.#context.resume().catch(() => undefined);
   }
 
   setMuted(muted: boolean): void {
@@ -150,7 +158,13 @@ export class Player {
     this.#voice = undefined;
     const film = this.#time;
     this.#from = { film, clock: now() };
-    if (this.#muted || !this.#sound || this.#sound.volume === 0 || film >= this.#length) return;
+    const sound = this.#sound;
+    if (this.#muted || !sound || film >= this.#length) return;
+    if (sound === "coming") {
+      this.wake();
+      return;
+    }
+    if (sound.volume === 0) return;
     this.#context ??= new AudioContext({ latencyHint: "interactive" });
     const context = this.#context;
     if (context.state !== "running") {
@@ -166,7 +180,7 @@ export class Player {
       return;
     }
     const start = context.currentTime + 0.03;
-    this.#voice = startSound(context, this.#sound.buffer, this.#sound, this.#length, start, film);
+    this.#voice = startSound(context, sound.buffer, sound, this.#length, start, film);
     // What is heard now left the program a moment ago.
     this.#from = { film, clock: start + (context.outputLatency || context.baseLatency || 0) };
   }

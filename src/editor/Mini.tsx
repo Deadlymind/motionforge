@@ -32,6 +32,23 @@ export function Mini({ film, time, supplies, height = heightOf(film.format), fix
   const [running, setRunning] = useState(false);
   const width = Math.round(height * ratioOf(film.format));
   const [from, to] = runs ?? [0, 0];
+  const moves = to > from;
+
+  // The whole choice can be pointed at, not only its picture.
+  useEffect(() => {
+    const choice = place.current?.closest("label");
+    if (!choice || !moves) return;
+    const enter = (event: PointerEvent) => {
+      if (event.pointerType === "mouse" && !matchMedia("(prefers-reduced-motion: reduce)").matches) setRunning(true);
+    };
+    const leave = () => setRunning(false);
+    choice.addEventListener("pointerenter", enter);
+    choice.addEventListener("pointerleave", leave);
+    return () => {
+      choice.removeEventListener("pointerenter", enter);
+      choice.removeEventListener("pointerleave", leave);
+    };
+  }, [moves]);
 
   useEffect(() => {
     const canvas = place.current;
@@ -58,15 +75,5 @@ export function Mini({ film, time, supplies, height = heightOf(film.format), fix
     return () => cancelAnimationFrame(request);
   }, [film, time, supplies, width, height, running, from, to, flat]);
 
-  return (
-    <canvas
-      ref={place}
-      className="mini"
-      style={{ aspectRatio: `${width} / ${height}`, width: fixed ? width : widthOf(film.format, height) }}
-      onPointerEnter={(event) => {
-        if (runs && event.pointerType === "mouse" && !matchMedia("(prefers-reduced-motion: reduce)").matches) setRunning(true);
-      }}
-      onPointerLeave={() => setRunning(false)}
-    />
-  );
+  return <canvas ref={place} className="mini" style={{ aspectRatio: `${width} / ${height}`, width: fixed ? width : widthOf(film.format, height) }} />;
 }

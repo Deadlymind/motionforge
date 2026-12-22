@@ -7,6 +7,7 @@ import type { Film, Shot } from "@/film/types";
 import { plural, t } from "@/i18n";
 import { loudest } from "@/sound/peaks";
 import { useLocale } from "@/use-locale";
+import { followPointer } from "./follow-pointer";
 import type { Player } from "./player";
 import { Strip } from "./Strip";
 import { clock, decimal, seconds, timecode } from "./time";
@@ -204,21 +205,16 @@ export function Timeline({ player, film, supplies, heard, scale, onScale, measur
       if (event.pointerType === "mouse") player.seek(timeAt(event.clientX));
       return;
     }
-    const element = event.currentTarget;
-    element.setPointerCapture(event.pointerId);
     const resume = player.playing;
     player.pause();
     player.seek(timeAt(event.clientX));
-    const move = (next: Event) => player.seek(timeAt((next as PointerEvent).clientX));
-    const end = () => {
-      element.removeEventListener("pointermove", move);
-      element.removeEventListener("pointerup", end);
-      element.removeEventListener("pointercancel", end);
-      if (resume) player.play();
-    };
-    element.addEventListener("pointermove", move);
-    element.addEventListener("pointerup", end);
-    element.addEventListener("pointercancel", end);
+    followPointer(
+      event,
+      (next) => player.seek(timeAt(next.clientX)),
+      () => {
+        if (resume) player.play();
+      },
+    );
   };
 
   const keys = (event: KeyboardEvent) => {
@@ -347,10 +343,8 @@ function Clips({ player, film, supplies, starts, active, perSecond, centred, str
   const lift = (event: ReactPointerEvent<HTMLButtonElement>, index: number) => {
     moved.current = false;
     if (!edits || event.button || shots.length < 2 || event.pointerType === "touch") return;
-    const element = event.currentTarget;
     const startX = event.clientX;
     const middle = starts[index] + shots[index].seconds / 2;
-    element.setPointerCapture(event.pointerId);
     let to = index;
     const move = (next: PointerEvent) => {
       const shift = next.clientX - startX;
@@ -361,29 +355,20 @@ function Clips({ player, film, supplies, starts, active, perSecond, centred, str
       to = shots.reduce((count, shot, other) => (other !== index && starts[other] + shot.seconds / 2 < now ? count + 1 : count), 0);
       setLifted({ index, shift, to });
     };
-    const end = (next: PointerEvent) => {
-      element.removeEventListener("pointermove", move);
-      element.removeEventListener("pointerup", end);
-      element.removeEventListener("pointercancel", end);
+    followPointer(event, move, ({ type }) => {
       setLifted(null);
-      if (next.type === "pointerup" && moved.current && to !== index) {
-        const after = reorder(shots, index, to);
-        edits.shots(after, "done");
-        player.seek(startsOf(after)[to] + Math.min(0.6, after[to].seconds / 2));
-      }
-    };
-    element.addEventListener("pointermove", move);
-    element.addEventListener("pointerup", end);
-    element.addEventListener("pointercancel", end);
+      if (type !== "pointerup" || !moved.current || to === index) return;
+      const after = reorder(shots, index, to);
+      edits.shots(after, "done");
+      player.seek(startsOf(after)[to] + Math.min(0.6, after[to].seconds / 2));
+    });
   };
 
   const trim = (event: ReactPointerEvent<HTMLDivElement>, index: number) => {
     if (!edits || event.button) return;
     event.preventDefault();
     event.stopPropagation();
-    const element = event.currentTarget;
-    element.setPointerCapture(event.pointerId);
-    element.focus({ preventScroll: true });
+    event.currentTarget.focus({ preventScroll: true });
     player.pause();
     onHold(true);
     setTrimming(index);
@@ -396,19 +381,13 @@ function Clips({ player, film, supplies, starts, active, perSecond, centred, str
       latest = next.altKey ? moveCut(shots, index, time) : setLength(shots, index, time - starts[index]);
       edits.shots(latest, "trial");
     };
-    const end = () => {
-      element.removeEventListener("pointermove", move);
-      element.removeEventListener("pointerup", end);
-      element.removeEventListener("pointercancel", end);
+    followPointer(event, move, () => {
       setTrimming(null);
       onHold(false);
       if (latest) edits.shots(latest, "done");
       // A press that moves nothing goes to that moment, like a click on the clip.
       else player.seek(timeAt(startX));
-    };
-    element.addEventListener("pointermove", move);
-    element.addEventListener("pointerup", end);
-    element.addEventListener("pointercancel", end);
+    });
   };
 
   const nudge = (event: KeyboardEvent, index: number) => {
@@ -446,7 +425,7 @@ function Clips({ player, film, supplies, starts, active, perSecond, centred, str
               <span className="unseen">{t("Shot {number}", { number: index + 1 })}, </span>
               <span className="tl-name">
                 {/* Where there is no room to show them, they can still be heard. */}
-                <span data-user-content="" dir="auto" className={wide > 44 ? undefined : "unseen"}>
+                <span data-user-content="" dir="auto" className={wide > 70 ? undefined : "unseen"}>
                   {name}
                 </span>
                 <span className="unseen">, </span>
@@ -493,9 +472,7 @@ function SoundLane({ film, heard, perSecond, centred, edits, onSeek }: { film: F
   const track = heard.peaks.length / 100;
   const slide = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.button || event.pointerType === "touch") return;
-    const element = event.currentTarget;
     const startX = event.clientX;
-    element.setPointerCapture(event.pointerId);
     let latest: number | null = null;
     const move = (next: PointerEvent) => {
       if (!edits || (latest === null && Math.abs(next.clientX - startX) < 5)) return;
@@ -504,17 +481,11 @@ function SoundLane({ film, heard, perSecond, centred, edits, onSeek }: { film: F
       latest = Math.round(Math.max(0, Math.min(Math.max(0, track - 0.1), wanted)) * 100) / 100;
       edits.soundStart(latest, "trial");
     };
-    const end = () => {
-      element.removeEventListener("pointermove", move);
-      element.removeEventListener("pointerup", end);
-      element.removeEventListener("pointercancel", end);
+    followPointer(event, move, () => {
       setSliding(false);
       if (latest === null) onSeek(startX);
       else edits?.soundStart(latest, "done");
-    };
-    element.addEventListener("pointermove", move);
-    element.addEventListener("pointerup", end);
-    element.addEventListener("pointercancel", end);
+    });
   };
   return (
     <div className="tl-sound" data-slides={edits && !centred ? "" : undefined} data-sliding={sliding || undefined} onPointerDown={slide}>

@@ -64,6 +64,8 @@ function Strips({ moves, supplies, name }: { moves: readonly Move[]; supplies: S
 
 const cells = 6;
 
+const calm = (): boolean => matchMedia("(prefers-reduced-motion: reduce)").matches;
+
 /** Neighbouring frames of one move, like a strip of film. While it runs, every frame walks through the move. */
 function MoveStrip({ move, supplies }: { move: Move; supplies: Supplies | null }) {
   useLocale();
@@ -121,16 +123,16 @@ function MoveStrip({ move, supplies }: { move: Move; supplies: Supplies | null }
       aria-pressed={running}
       onClick={(event) => {
         // A mouse has already started it by pointing at it.
-        if ((event.nativeEvent as PointerEvent).pointerType !== "mouse") setRunning((before) => !before);
+        if ((event.nativeEvent as PointerEvent).pointerType !== "mouse" || calm()) setRunning((before) => !before);
       }}
       onPointerEnter={(event) => {
-        if (event.pointerType === "mouse") setRunning(true);
+        if (event.pointerType === "mouse" && !calm()) setRunning(true);
       }}
       onPointerLeave={(event) => {
         if (event.pointerType === "mouse") setRunning(false);
       }}
       onFocus={(event) => {
-        if (event.currentTarget.matches(":focus-visible")) setRunning(true);
+        if (event.currentTarget.matches(":focus-visible") && !calm()) setRunning(true);
       }}
       onBlur={() => setRunning(false)}
     >

@@ -1,7 +1,7 @@
 "use client";
 // The same shots twice: cut where they happened to end, and cut on the beat.
 // It is easier to hear than to explain.
-import { Music, Pause, Play } from "lucide-react";
+import { FileUp, Music, Pause, Play } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { explain } from "@/film/media-error";
 import type { Supplies } from "@/film/paint";
@@ -40,6 +40,7 @@ export function Beat({ song, supplies, onPlay }: { song: SongFacts; supplies: Su
   const [fitted, setFitted] = useState(false);
   const [own, setOwn] = useState<{ name: string; track: Track } | null>(null);
   const [reading, setReading] = useState(false);
+  const [starting, setStarting] = useState(false);
   const field = useRef<HTMLInputElement>(null);
   const roughLength = lengthOf(rough.map((seconds) => ({ seconds })));
 
@@ -75,13 +76,22 @@ export function Beat({ song, supplies, onPlay }: { song: SongFacts; supplies: Su
       player.pause();
       return;
     }
+    if (starting) return;
     onPlay();
+    player.wake();
+    setStarting(true);
     try {
       await prepare();
     } catch {
       toast.error(t("The sound could not be made in this browser."));
     }
+    setStarting(false);
     player.play();
+  };
+  const takeBuiltIn = () => {
+    player.pause();
+    player.seek(0);
+    setOwn(null);
   };
 
   const choose = async (file: File | undefined) => {
@@ -122,14 +132,20 @@ export function Beat({ song, supplies, onPlay }: { song: SongFacts; supplies: Su
           </button>
         </fieldset>
         <div className="beat-actions">
-          <button type="button" className="key dark-key" onClick={() => void toggle()}>
+          <button type="button" className="key dark-key" aria-busy={starting || undefined} onClick={() => void toggle()}>
             {playing ? <Pause size={19} fill="currentColor" strokeWidth={0} aria-hidden="true" /> : <Play size={19} fill="currentColor" strokeWidth={0} aria-hidden="true" />}
             {playing ? t("Pause") : t("Play with sound")}
           </button>
           <button type="button" className="key" aria-busy={reading || undefined} disabled={reading} onClick={() => field.current?.click()}>
-            <Music size={19} aria-hidden="true" />
+            <FileUp size={19} aria-hidden="true" />
             {reading ? t("Finding the beats…") : t("Try your own music")}
           </button>
+          {own ? (
+            <button type="button" className="key" onClick={takeBuiltIn}>
+              <Music size={19} aria-hidden="true" />
+              {t("Use the built-in track")}
+            </button>
+          ) : null}
           <input
             ref={field}
             type="file"

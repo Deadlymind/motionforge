@@ -56,6 +56,33 @@ const look = (page: Page, file: Buffer, type: string, at: number, x: number, y: 
     { data: file.toString("base64"), type, at, x, y },
   );
 
+/** What a browser does that runs out of space: the film is still there, its files are not. */
+const loseFiles = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<number>((resolve, reject) => {
+        const opening = indexedDB.open("loadout", 1);
+        opening.onerror = () => reject(opening.error);
+        opening.onsuccess = () => {
+          const transaction = opening.result.transaction("drafts", "readwrite");
+          const store = transaction.objectStore("drafts");
+          const keys = store.getAllKeys();
+          let count = 0;
+          keys.onsuccess = () => {
+            for (const key of keys.result) {
+              if (!String(key).startsWith("media:")) continue;
+              store.delete(key);
+              count += 1;
+            }
+          };
+          transaction.oncomplete = () => {
+            opening.result.close();
+            resolve(count);
+          };
+        };
+      }),
+  );
+
 test.describe("the film on the home page", () => {
   test("runs by itself and follows the mouse", async ({ page }) => {
     const problems = watch(page);
@@ -91,7 +118,7 @@ test.describe("the film on the home page", () => {
     await page.locator("body").press("Shift+ArrowRight");
     await page.locator("body").press("ArrowRight");
     await expect.poll(() => seconds(page)).toBeCloseTo(3.1, 1);
-    await expect(page.locator(".bay-parts [data-current]")).toContainText("Click the spot");
+    await expect(page.locator(".bay-parts [data-current]")).toContainText("Click any spot");
     await page.locator("body").press("Space");
     await expect(page.getByRole("button", { name: "Pause", exact: true }).first()).toBeVisible();
     await page.locator("body").press("Space");
@@ -153,6 +180,35 @@ test.describe("the film on the home page", () => {
     expect(problems).toEqual([]);
   });
 
+  test("goes along to the editor without taking the place of the last film", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await openEditor(page);
+    await page.getByRole("button", { name: "Duplicate", exact: true }).click();
+    await expect(clips(page)).toHaveCount(10);
+    await expect(page.locator(".bar-state")).toHaveAttribute("data-state", "saved");
+    await page.goto("/");
+    await settle(page);
+    await expect(page.getByRole("link", { name: "Continue your last film" })).toBeVisible();
+    await page.getByRole("link", { name: "Open this film in the editor" }).click();
+    await page.waitForURL("**/editor/");
+    await expect(clips(page)).toHaveCount(9);
+    await expect(page.getByText("The film from the home page is open.")).toBeVisible();
+    await expect(page.locator(".bar-state")).toHaveAttribute("data-state", "sample");
+    // Longer than the editor waits before it keeps a film. Nothing has been changed, so there is nothing to keep.
+    await page.waitForTimeout(1300);
+    await openEditor(page);
+    await expect(clips(page)).toHaveCount(10);
+    // A changed film does take its place, and the way back is one click.
+    await page.goto("/");
+    await settle(page);
+    await page.getByLabel("Headline", { exact: true }).fill("Something else");
+    await page.getByRole("link", { name: "Open this film in the editor" }).click();
+    await page.waitForURL("**/editor/");
+    await expect(page.getByLabel("Headline", { exact: true })).toHaveValue("Something else");
+    await page.getByRole("button", { name: "Back to my last film" }).click();
+    await expect(clips(page)).toHaveCount(10);
+  });
+
   test("shows its sections at work", async ({ page }) => {
     await page.goto("/");
     await settle(page);
@@ -175,7 +231,7 @@ test.describe("the film on the home page", () => {
     await expect(strip).toHaveAttribute("aria-pressed", "true");
     await page.waitForTimeout(500);
     await shoot(page, "home-moves");
-    await expect(page.locator(".delivery dd li").first()).toContainText("frames a second");
+    await expect(page.locator(".delivery dd li").first()).toContainText("pixels, with");
     await page.getByRole("button", { name: "A phone held upright" }).click();
     await page.waitForURL("**/editor/");
     await settle(page, 700);
@@ -376,6 +432,65 @@ test.describe("the editor", () => {
     expect(problems).toEqual([]);
   });
 
+  test("says what is missing when the browser has cleared files away", async ({ page }) => {
+    const problems = watch(page);
+    await openEditor(page);
+    const chooser = page.waitForEvent("filechooser");
+    await page.getByRole("button", { name: "Add screenshots" }).first().click();
+    await (await chooser).setFiles([png(900, 600, () => [30, 120, 60, 255], "green.png"), png(900, 600, () => [30, 60, 160, 255], "blue.png"), wav(4)]);
+    await expect(clips(page)).toHaveCount(2);
+    await expect(page.locator(".bar-state")).toHaveAttribute("data-state", "saved");
+    expect(await loseFiles(page)).toBe(3);
+    await page.reload();
+    await expect(page.getByText("3 files of this film are no longer on this device.")).toBeVisible();
+    await expect(clips(page)).toHaveCount(2);
+    await expect(page.getByRole("button", { name: "The music of this film is missing." })).toBeVisible();
+    await settle(page, 300);
+    await shoot(page, "editor-lost");
+    // What is left is still kept while it is mended.
+    await page.getByLabel("Headline", { exact: true }).fill("Still here");
+    await expect(page.locator(".bar-state")).toHaveAttribute("data-state", "saving");
+    await expect(page.locator(".bar-state")).toHaveAttribute("data-state", "saved");
+    await page.getByRole("button", { name: "Export video" }).click();
+    const dialog = page.getByRole("dialog", { name: "Export video" });
+    await dialog.getByRole("button", { name: "Export video" }).click();
+    await expect(dialog.getByRole("alert")).toHaveText("A picture of this film is missing. Replace it, then export.");
+    await page.keyboard.press("Escape");
+    await page.getByRole("tab", { name: "Shot" }).click();
+    const replacing = page.waitForEvent("filechooser");
+    await page.getByRole("button", { name: "Replace screenshot" }).click();
+    await (await replacing).setFiles(png(900, 600, () => [30, 120, 60, 255], "green.png"));
+    await expect.poll(async () => near(await colourAt(page, ".stage canvas", 0.5, 0.75), [30, 120, 60], 6)).toBe(true);
+    await expect(page.getByLabel("Film title")).toBeVisible();
+    expect(problems).toEqual([]);
+  });
+
+  test("keeps the files of a film that is open in another tab", async ({ page, context }) => {
+    await openEditor(page);
+    const chooser = page.waitForEvent("filechooser");
+    await page.getByRole("button", { name: "Add screenshots" }).first().click();
+    await (await chooser).setFiles(png(900, 600, () => [30, 120, 60, 255], "green.png"));
+    await expect(clips(page)).toHaveCount(1);
+    await expect(page.locator(".bar-state")).toHaveAttribute("data-state", "saved");
+    // In a second tab the sample takes the place of that film, and then nobody seems to need the picture.
+    const second = await context.newPage();
+    await openEditor(second);
+    await expect(clips(second)).toHaveCount(1);
+    await second.getByRole("tab", { name: "Film" }).click();
+    await second.getByRole("button", { name: "Sample film" }).click();
+    await expect(clips(second)).toHaveCount(9);
+    await openEditor(second);
+    await expect(clips(second)).toHaveCount(9);
+    await second.close();
+    await page.bringToFront();
+    await page.getByLabel("Headline", { exact: true }).fill("Still mine");
+    await expect(page.locator(".bar-state")).toHaveAttribute("data-state", "saving");
+    await expect(page.locator(".bar-state")).toHaveAttribute("data-state", "saved");
+    await openEditor(page);
+    await expect(page.getByLabel("Headline", { exact: true })).toHaveValue("Still mine");
+    await expect.poll(async () => near(await colourAt(page, ".stage canvas", 0.5, 0.75), [30, 120, 60], 6)).toBe(true);
+  });
+
   test("exports a video that plays, with the frames of the film", async ({ page }) => {
     test.setTimeout(150_000);
     const problems = watch(page);
@@ -442,6 +557,26 @@ test.describe("the editor", () => {
     expect([shown.width, shown.height]).toEqual([1280, 720]);
     expect(shown.length).toBeGreaterThan(1.9);
     await expect(dialog.getByText("Saved", { exact: true })).toBeVisible();
+  });
+
+  test("waits for the music when someone exports at once", async ({ page }) => {
+    test.setTimeout(90_000);
+    // The worker that makes the music gets its orders late.
+    await page.addInitScript(() => {
+      const send = Worker.prototype.postMessage;
+      Worker.prototype.postMessage = function (this: Worker, ...message: unknown[]) {
+        setTimeout(() => Reflect.apply(send, this, message), 9000);
+      };
+    });
+    await openEditor(page);
+    for (let left = 8; left; left -= 1) await page.getByRole("button", { name: "Delete", exact: true }).click();
+    await page.getByRole("button", { name: "Export video" }).click();
+    const dialog = page.getByRole("dialog", { name: "Export video" });
+    await dialog.getByRole("radio", { name: /Small/ }).check();
+    const saving = page.waitForEvent("download", { timeout: 60_000 });
+    await dialog.getByRole("button", { name: "Export video" }).click();
+    const film = await bytesOf(await saving);
+    expect(film.toString("latin1")).toMatch(/Opus|mp4a/);
   });
 
   test("records the film where the browser cannot encode", async ({ page }) => {
@@ -622,6 +757,26 @@ test("the film holds in every shape", async ({ page }) => {
     await page.waitForTimeout(200);
     await shoot(page, `film-${name}`);
   }
+});
+
+test("the sample film turns around with the language", async ({ page }) => {
+  await openEditor(page);
+  for (let step = 0; step < 5; step += 1) await page.locator("body").press("Shift+ArrowRight");
+  // The camera has moved close to the yellow card, which stands on the other side in Arabic.
+  const yellow = () =>
+    page.locator(".stage canvas").evaluate((element) => {
+      const canvas = element as HTMLCanvasElement;
+      const { data } = canvas.getContext("2d")?.getImageData(0, 0, canvas.width, canvas.height) ?? { data: [] };
+      let count = 0;
+      for (let at = 0; at < data.length; at += 4) if (Math.abs(data[at] - 255) + Math.abs(data[at + 1] - 207) + Math.abs(data[at + 2] - 51) < 30) count += 1;
+      return (4 * count) / data.length;
+    });
+  await expect.poll(yellow).toBeGreaterThan(0.12);
+  await page.locator("header select").selectOption("ar");
+  await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+  await settle(page, 700);
+  await expect.poll(yellow).toBeGreaterThan(0.12);
+  await expect(page.locator(".bar-state")).toHaveAttribute("data-state", "sample");
 });
 
 test("reads from right to left", async ({ page }) => {

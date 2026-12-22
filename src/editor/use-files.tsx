@@ -85,15 +85,24 @@ export function useFiles({ library, film, shown, index, opened, attempt, goTo, u
   const open = async (file: File) => {
     try {
       const { film: next, files } = await unpack(file);
+      let { sound } = next;
       for (const [id, { file: one, kind }] of files) {
         if (kind === "image") await library.addPicture(one, id);
-        else await library.addSound(one, id);
+        // A film from another browser may have music that this one cannot read. The pictures are still worth opening.
+        else
+          await library.addSound(one, id).catch(() => {
+            sound = null;
+          });
       }
       const before = latest.current.film;
-      const named = next.title ? next : { ...next, title: file.name.replace(/\.[^.]+$/, "").slice(0, 80) };
+      const named = { ...next, sound, title: next.title || file.name.replace(/\.[^.]+$/, "").slice(0, 80) };
       attempt(named, "done");
       goTo(0, named);
-      toast.success(t("{name} is open.", { name: file.name }), { id: "opened", action: { label: t("Undo"), onClick: () => attempt(before, "done") } });
+      toast.success(t("{name} is open.", { name: file.name }), {
+        id: "opened",
+        description: next.sound && !sound ? t("Its music was left out, because this browser cannot read that file.") : undefined,
+        action: { label: t("Undo"), onClick: () => attempt(before, "done") },
+      });
     } catch (error) {
       toast.error(t(explain(error, "This file is damaged or is not a MotionForge project.")));
     }

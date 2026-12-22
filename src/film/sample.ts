@@ -33,7 +33,12 @@ export function sampleFilm(turned = rtl()): Film {
   };
 }
 
-export const isSample = (film: Film): boolean => film.shots.every((shot) => shot.textKey === shot.text || !shot.text) && JSON.stringify(film) === JSON.stringify(sampleFilm());
+/** The sample as it comes, for either direction of writing: after a change of language it may still face the old way. */
+export function isSample(film: Film): boolean {
+  if (film.shots.some((shot) => !shot.textKey)) return false;
+  const written = JSON.stringify(film);
+  return [true, false].some((turned) => written === JSON.stringify(sampleFilm(turned)));
+}
 
 /** The film as it is shown: untouched sample headlines in the visitor's language. */
 export function presented(film: Film): Film {

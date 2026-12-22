@@ -458,13 +458,6 @@
   display: block;
   width: 100%;
 }
-/* The pointer has to reach the small frame, so that it runs. */
-.cameras .move-picture .mini,
-.choice .mini {
-  position: relative;
-  z-index: 2;
-  cursor: pointer;
-}
 .move-picture i {
   position: absolute;
   z-index: 3;

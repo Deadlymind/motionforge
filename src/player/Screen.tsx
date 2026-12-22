@@ -91,6 +91,10 @@ export function Screen({ player, film, supplies, label, className, shapeAt, time
       if (cost > 18 && quality > 0.45) {
         quality *= 0.8;
         cost = 8;
+      } else if (cost < 6 && quality < 1) {
+        // It was only busy for a while, for example with an export.
+        quality = Math.min(1, quality * 1.12);
+        cost = 10;
       }
     };
     draw.current = change;

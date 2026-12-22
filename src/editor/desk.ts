@@ -16,6 +16,8 @@ export type Desk = {
   supplies: Supplies | null;
   heard: Heard | null;
   track: Track | null;
+  /** The music cannot be found or read any more. */
+  lost: boolean;
   tempo: number | null;
   /** Moments of the film on which a beat falls. */
   beats: readonly number[];

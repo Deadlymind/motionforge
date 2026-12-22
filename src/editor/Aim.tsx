@@ -7,6 +7,7 @@ import { aimAt, closest, frameOf, keepOn, middleOf, spotOf } from "@/film/camera
 import type { Layout } from "@/film/layout";
 import { type Aim, type Aimed, clamp, type Spot } from "@/film/types";
 import { t } from "@/i18n";
+import { followPointer } from "@/player/follow-pointer";
 import { decimal } from "@/player/time";
 import type { Phase } from "@/player/Timeline";
 
@@ -46,9 +47,7 @@ export function AimFrames({ layout, camera, stage, onChange, onTap }: Props) {
     if (event.button) return;
     event.preventDefault();
     event.stopPropagation();
-    const element = event.currentTarget;
-    element.setPointerCapture(event.pointerId);
-    element.closest<HTMLElement>("[role=slider]")?.focus({ preventScroll: true });
+    event.currentTarget.closest<HTMLElement>("[role=slider]")?.focus({ preventScroll: true });
     const width = stage.current?.getBoundingClientRect().width || layout.width;
     const scale = layout.width / width;
     const from = { x: event.clientX, y: event.clientY };
@@ -58,16 +57,10 @@ export function AimFrames({ layout, camera, stage, onChange, onTap }: Props) {
       moved = true;
       onMove({ x: ((next.clientX - from.x) * scale) / picture.width, y: ((next.clientY - from.y) * scale) / picture.height });
     };
-    const stop = (last: PointerEvent) => {
-      element.removeEventListener("pointermove", move);
-      element.removeEventListener("pointerup", stop);
-      element.removeEventListener("pointercancel", stop);
+    followPointer(event, move, (last) => {
       if (moved) onChange(latest.current, "done");
       else if (last.type === "pointerup") onPress?.(last);
-    };
-    element.addEventListener("pointermove", move);
-    element.addEventListener("pointerup", stop);
-    element.addEventListener("pointercancel", stop);
+    });
   };
 
   const drag = (event: ReactPointerEvent<HTMLElement>, end: End) => {

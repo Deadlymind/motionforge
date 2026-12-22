@@ -26,6 +26,8 @@ export type Filing = {
   draft: Draft;
   /** Forgets the kept copy, for a fresh start with the sample. */
   forget: () => void;
+  /** The sample, untouched, which need not be kept. */
+  loose: boolean;
   /** False while a file of the film could not be stored. */
   kept: boolean;
   /** When the film was last changed. */
@@ -39,22 +41,27 @@ export function useFilm(onOpen: (time: number) => void): Filing {
   const language = useLocale();
   const [library] = useState(() => new Library());
   const history = useHistory<Film>(() => sampleFilm(false));
-  const [trial, setTrial] = useState<Film | null>(null);
+  /** A change under way, and what it changes. It is over as soon as the film changes in any other way. */
+  const [trial, setTrial] = useState<{ of: Film; film: Film } | null>(null);
   const [booted, setBooted] = useState(false);
   const [, setRound] = useState(0);
-  const film = trial ?? history.value;
+  const film = trial?.of === history.value ? trial.film : history.value;
+  const present = useRef(history.value);
+  present.current = history.value;
 
   useEffect(() => library.onChange(() => setRound((round) => round + 1)), [library]);
   useEffect(() => () => library.dispose(), [library]);
 
   const restored = useRef<Film | null>(null);
   const untouched = useRef<Film | null>(null);
-  const sample = isSample(history.value);
+  const visiting = useRef<Film | null>(null);
   const holds = library.holds(history.value);
   const savedOnce = useRef(false);
+  // The sample is not worth giving up the last film for, when it has only come along from the home page.
+  const loose = isSample(history.value) && (!savedOnce.current || history.value === visiting.current);
   const draft = useDraft<{ film: Film }>(
     "editor",
-    useMemo(() => (booted && holds && !(sample && !savedOnce.current) ? { film: history.value } : null), [booted, holds, sample, history.value]),
+    useMemo(() => (booted && holds && !loose ? { film: history.value } : null), [booted, holds, loose, history.value]),
     (value) => {
       restored.current = value.film;
     },
@@ -83,14 +90,16 @@ export function useFilm(onOpen: (time: number) => void): Filing {
       const parcel = await takeFilm();
       const lost = [...(last ? await library.restore(last) : []), ...(parcel ? await library.restore(parcel.film) : [])];
       reset(last ?? sampleFilm());
-      if (parcel) set(parcel.film);
-      else untouched.current = last;
+      if (parcel) {
+        visiting.current = parcel.film;
+        set(parcel.film);
+      } else untouched.current = last;
       const now = parcel?.film ?? last;
       if (parcel) opening.current(parcel.time);
       setBooted(true);
       gate.open();
       const missing = now ? lost.filter((id) => mediaOf(now).includes(id)).length : 0;
-      if (missing) toast.error(plural(missing, "{count} file of this film is no longer on this device.", "{count} files of this film are no longer on this device."), { description: t("Browsers clear their storage when space runs out. Replace the empty pictures to go on."), duration: 12_000 });
+      if (missing) toast.error(plural(missing, "{count} file of this film is no longer on this device.", "{count} files of this film are no longer on this device."), { description: t("Browsers clear their storage when space runs out. The empty places in the film show where to add them again."), duration: 12_000 });
       else if (parcel && last) toast.success(t("The film from the home page is open."), { id: "opened", action: { label: t("Back to my last film"), onClick: () => reset(last) }, duration: 9000 });
       void library.tidy([last, parcel?.film].filter((one) => !!one));
     })().catch(() => {
@@ -102,7 +111,10 @@ export function useFilm(onOpen: (time: number) => void): Filing {
   // An untouched sample turns around with the language of the page.
   // biome-ignore lint/correctness/useExhaustiveDependencies: only a new language matters here
   useEffect(() => {
-    if (booted && isSample(history.value)) reset(sampleFilm());
+    if (!booted || !isSample(history.value)) return;
+    const turned = sampleFilm();
+    if (history.value === visiting.current) visiting.current = turned;
+    reset(turned);
   }, [language]);
 
   const { forget: drop } = draft;
@@ -113,12 +125,12 @@ export function useFilm(onOpen: (time: number) => void): Filing {
 
   const attempt = useCallback(
     (next: Film, phase: Phase) => {
-      setTrial(phase === "trial" ? plain(next) : null);
+      setTrial(phase === "trial" ? { of: present.current, film: plain(next) } : null);
       if (phase === "done") set(plain(next));
     },
     [set],
   );
 
   const changedAt = useMemo(() => (history.value === untouched.current ? 0 : Date.now()), [history.value]);
-  return { library, history, film, attempt, opened: gate.opened, booted, draft, forget, kept: holds && library.keeps, changedAt };
+  return { library, history, film, attempt, opened: gate.opened, booted, draft, forget, loose, kept: holds && library.keeps, changedAt };
 }
