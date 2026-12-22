@@ -33,6 +33,17 @@ const website = (height: number) =>
 const itsTop = [30, 90, 160];
 const itsEnd = [150, 40, 60];
 
+/** Eight seconds of clicks at 150 beats a minute, as a WAV file. */
+const clicks = () => {
+  const rate = 22_050;
+  const sound = wav(8, 1, rate);
+  for (let index = 0; index < rate * 8; index += 1) {
+    const since = (index / rate) % 0.4;
+    sound.buffer.writeInt16LE(Math.round((since < 0.03 ? Math.sin(index * 1.7) * Math.cos(index * 0.31) * 26_000 * (1 - since / 0.03) : 0)), 44 + index * 2);
+  }
+  return { ...sound, name: "clicks.wav" };
+};
+
 const openEditor = async (page: Page) => {
   await page.goto("/editor/");
   await expect(page.locator(".editor:not([data-booting])")).toBeVisible();
@@ -588,7 +599,7 @@ test.describe("the editor", () => {
     await page.getByRole("button", { name: "Export video" }).click();
     const dialog = page.getByRole("dialog", { name: "Export video" });
     await dialog.getByRole("button", { name: "Export video" }).click();
-    await expect(dialog.getByRole("alert")).toHaveText("A picture of this film is missing. Replace it, then export.");
+    await expect(dialog.getByRole("alert").filter({ hasText: "A picture of this film is missing. Replace it, then export." })).toBeVisible();
     await page.keyboard.press("Escape");
     await page.getByRole("tab", { name: "Shot" }).click();
     const replacing = page.waitForEvent("filechooser");
@@ -668,6 +679,36 @@ test.describe("the editor", () => {
     await expect.poll(async () => near(await colourAt(page, ".stage canvas", 0.5, 0.75), [30, 120, 60], 6)).toBe(true);
   });
 
+  test("keeps the films of two tabs apart, and offers the other one on the next visit", async ({ page, context }) => {
+    test.setTimeout(90_000);
+    await openEditor(page);
+    const second = await context.newPage();
+    await openEditor(second);
+    // Changes in the first second after opening count as the work of the app itself.
+    await second.waitForTimeout(1100);
+    const chooser = second.waitForEvent("filechooser");
+    await second.getByRole("button", { name: "Add screenshots" }).first().click();
+    await (await chooser).setFiles([png(900, 600, () => [30, 120, 60, 255], "green.png"), png(900, 600, () => [30, 60, 160, 255], "blue.png")]);
+    await expect(clips(second)).toHaveCount(2);
+    await expect(second.locator(".bar-state")).toHaveAttribute("data-state", "saved");
+    await page.bringToFront();
+    await page.getByLabel("Headline", { exact: true }).fill("From the first tab");
+    await expect(page.locator(".bar-state")).toHaveAttribute("data-state", "saved");
+    await second.close();
+    await openEditor(page);
+    await expect(page.getByLabel("Headline", { exact: true })).toHaveValue("From the first tab");
+    await expect(page.getByText("You also changed this in another tab.")).toBeVisible();
+    // By now the files that no film needs have been cleared away. The other film still has its pictures.
+    await page.waitForTimeout(600);
+    await page.getByRole("button", { name: "Show the other one" }).click();
+    await expect(clips(page)).toHaveCount(2);
+    await expect.poll(async () => near(await colourAt(page, ".stage canvas", 0.5, 0.75), [30, 120, 60], 6)).toBe(true);
+    await shoot(page, "editor-other-tab");
+    await page.getByRole("button", { name: "Switch back" }).click();
+    await expect(clips(page)).toHaveCount(9);
+    await expect(page.getByLabel("Headline", { exact: true })).toHaveValue("From the first tab");
+  });
+
   test("exports a video that plays, with the frames of the film", async ({ page }) => {
     test.setTimeout(150_000);
     const problems = watch(page);
@@ -717,6 +758,14 @@ test.describe("the editor", () => {
     const picture = await bytesOf(await frame);
     expect(picture.subarray(1, 4).toString()).toBe("PNG");
     expect([picture.readUInt32BE(16), picture.readUInt32BE(20)]).toEqual([1920, 1080]);
+    // The message about it stands in the same window, where it can be read and closed.
+    const message = dialog.getByRole("status").filter({ hasText: /^Saved .+\.png/ });
+    await expect(message).toBeVisible();
+    await settle(page, 300);
+    await shoot(page, "export-frame-saved");
+    await message.getByRole("button", { name: "Close" }).click();
+    await expect(message).toHaveCount(0);
+    await expect(dialog).toBeVisible();
 
     await dialog.getByRole("radio", { name: "WebM" }).check();
     await dialog.getByRole("radio", { name: /Standard/ }).check();
@@ -796,16 +845,9 @@ test.describe("the editor", () => {
 
   test("finds the beats of one's own music", async ({ page }) => {
     await openEditor(page);
-    // Four seconds of clicks at 150 beats a minute, as a WAV file.
-    const rate = 22_050;
-    const sound = wav(8, 1, rate);
-    for (let index = 0; index < rate * 8; index += 1) {
-      const since = (index / rate) % 0.4;
-      sound.buffer.writeInt16LE(Math.round((since < 0.03 ? Math.sin(index * 1.7) * Math.cos(index * 0.31) * 26_000 * (1 - since / 0.03) : 0)), 44 + index * 2);
-    }
     const chooser = page.waitForEvent("filechooser");
     await page.getByRole("button", { name: "Add music" }).first().click();
-    await (await chooser).setFiles({ ...sound, name: "clicks.wav" });
+    await (await chooser).setFiles(clicks());
     await expect(page.getByText("clicks.wav plays under your film.")).toBeVisible();
     await page.getByRole("tab", { name: "Sound" }).click();
     await expect(page.locator(".beats")).toContainText("150 beats a minute");
@@ -817,6 +859,38 @@ test.describe("the editor", () => {
     await page.getByRole("button", { name: "Remove soundtrack" }).click();
     await expect(page.locator(".tl-silence")).toBeVisible();
     await shoot(page, "editor-silent");
+  });
+});
+
+test.describe("without a connection, on a later visit", () => {
+  test.use({ serviceWorkers: "allow" });
+
+  test("finds beats, makes its own track and exports a video", async ({ page, context }) => {
+    test.setTimeout(150_000);
+    await openEditor(page);
+    await page.waitForFunction(() => document.documentElement.dataset.offline === "ready", undefined, { timeout: 60_000 });
+    await context.setOffline(true);
+    const problems = watch(page);
+    await openEditor(page);
+    // Sound is studied and made in a worker, which now has to start from the kept copy.
+    const chooser = page.waitForEvent("filechooser");
+    await page.getByRole("button", { name: "Add music" }).first().click();
+    await (await chooser).setFiles(clicks());
+    await expect(page.getByText("clicks.wav plays under your film.")).toBeVisible();
+    await page.getByRole("tab", { name: "Sound" }).click();
+    await expect(page.locator(".beats")).toContainText("150 beats a minute");
+    await page.getByRole("button", { name: "Use the built-in track" }).click();
+    await expect(page.locator(".beats")).toContainText("120 beats a minute");
+    for (let left = 8; left; left -= 1) await page.getByRole("button", { name: "Delete", exact: true }).click();
+    await page.getByRole("button", { name: "Export video" }).click();
+    const dialog = page.getByRole("dialog", { name: "Export video" });
+    await dialog.getByRole("radio", { name: /Small/ }).check();
+    const saving = page.waitForEvent("download", { timeout: 60_000 });
+    await dialog.getByRole("button", { name: "Export video" }).click();
+    const film = await bytesOf(await saving);
+    expect(film.subarray(4, 8).toString()).toBe("ftyp");
+    expect(film.toString("latin1")).toMatch(/Opus|mp4a/);
+    expect(problems.filter((problem) => problem.startsWith("error:"))).toEqual([]);
   });
 });
 
@@ -858,6 +932,13 @@ test.describe("on a phone", () => {
     await page.getByRole("button", { name: "Export video" }).tap();
     await expect(page.locator(".presets label").first().locator(".preset-cost")).toContainText("takes about", { timeout: 40_000 });
     await shoot(page, "phone-export");
+    // A message leaves the buttons free.
+    await page.getByRole("button", { name: "Save project" }).tap();
+    const message = await page.locator(".export .k-toast").boundingBox();
+    const buttons = await page.locator(".export-foot").boundingBox();
+    expect((message?.y ?? 0) + (message?.height ?? 0)).toBeLessThanOrEqual((buttons?.y ?? 0) + 4);
+    await settle(page, 300);
+    await shoot(page, "phone-export-message");
     expect(problems).toEqual([]);
   });
 

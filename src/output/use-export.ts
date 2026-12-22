@@ -10,7 +10,7 @@ import { type Library, mediaOf } from "@/player/library";
 import { type Container, type Preset, sizeFor } from "./presets";
 import { type Rendered, wasStopped } from "./render";
 
-export type Order = { film: Film; supplies: Supplies; library: Library; container: Container; preset: Preset; /** Play and record, because this browser cannot encode. */ record: boolean };
+export type Order = { film: Film; supplies: Supplies; library: Library; container: Container; preset: Preset; /** Play and record, because this browser cannot encode. */ record: boolean; /** True while the window of the export is open. It says by itself that the file is saved. */ watched: () => boolean };
 export type Job =
   | { state: "idle" }
   | { state: "working"; share: number; /** Seconds, once it can be told. */ left: number | null; film: Film }
@@ -47,7 +47,7 @@ export function useExport() {
       const rest = { ...order, track, signal: control.signal, onProgress };
       const result = order.record ? await (await import("./record")).recordFilm(rest) : await (await import("./render")).renderFilm(rest);
       const name = nameOf(film, result.blob.type.endsWith("webm") ? "webm" : "mp4");
-      save(result.blob, name);
+      save(result.blob, name, { quiet: order.watched() });
       setJob({ state: "done", name, result, seconds: (performance.now() - started) / 1000 });
       if (result.soundMissing) toast.error(t("The video has no sound."), { description: t("This browser cannot encode sound. Chrome, Edge and Safari can.") });
     } catch (error) {

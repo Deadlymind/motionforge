@@ -447,6 +447,10 @@ html:not([lang="en"]) .first {
 }
 /* From here on the film takes the whole width. */
 @media (max-width: 900px) {
+  /* Messages stand above the button that stays at the bottom. */
+  body:has(.bay) {
+    --k-toast-bottom: 88px;
+  }
   .bay {
     display: flex;
     flex-direction: column;

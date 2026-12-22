@@ -119,6 +119,10 @@ export function ExportDialog({ dialog, open, onClose, film, supplies, library, j
           <X size={22} aria-hidden="true" />
         </button>
       </div>
+      {/* For people who listen instead of watching the blocks fill up. */}
+      <p className="unseen" role="status" data-user-content="">
+        {job.state === "done" ? `${t("Saved")} ${job.name}` : null}
+      </p>
 
       {job.state === "working" ? (
         <div className="export-run">
@@ -155,7 +159,7 @@ export function ExportDialog({ dialog, open, onClose, film, supplies, library, j
         <form
           onSubmit={(event) => {
             event.preventDefault();
-            if (supplies && ready) onStart({ film, supplies, library, container, preset, record });
+            if (supplies && ready) onStart({ film, supplies, library, container, preset, record, watched: () => dialog.current?.open ?? false });
           }}
         >
           <div className="export-body">

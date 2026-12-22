@@ -19,7 +19,7 @@ export default function Page() {
         </section>
         <section>
           <h2>What this browser keeps</h2>
-          <p>So that closing the tab loses nothing, the editor stores your last film with its pictures and music on this device. Your language and your theme are kept as well. The program itself is kept too, so it also opens without a connection.</p>
+          <p>So that closing the tab loses nothing, the editor stores your last film with its pictures and music on this device. If you worked in two tabs, it stores both films. Your language and your theme are kept as well. The program itself is kept too, so it also opens without a connection.</p>
           <ClearWork />
         </section>
         <section>

@@ -16,7 +16,7 @@ MotionForge turns screenshots into a short film: headlines, camera moves, cuts o
 - **A real timeline.** Drag the ends of a clip, reorder, split, duplicate, delete without a gap, zoom, and drag the music to where it should start. With mouse, fingers or keyboard.
 - **The look.** Twelve backdrops or a colour of your own, a browser window, a phone, a shadow or nothing around the picture, cut, dissolve, slide or wipe, title cards, and a line for your brand.
 - **Video as MP4 or WebM** in four sizes from 720p to 4K, one of them with 60 frames a second. File size and time are measured on your device before you start, and you can go on editing meanwhile. Any single frame can be saved as a PNG.
-- **Nothing gets lost.** 80 steps can be taken back, the last film comes back after closing the tab, and a project file takes a film with its pictures and music to another computer.
+- **Nothing gets lost.** 80 steps can be taken back, the last film comes back after closing the tab, films made in two tabs are kept apart, and a project file takes a film with its pictures and music to another computer.
 
 A film holds up to 40 shots. Without screenshots at hand you can start with the sample: a film about the app, with pictures of Mostly Dry, a library for umbrellas that does not exist.
 
