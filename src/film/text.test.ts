@@ -2,7 +2,11 @@ import { describe, expect, it } from "vitest";
 import { directionOf, fitText, type Room, type Ruler } from "./text";
 
 /** A typewriter: every letter is half as wide as the type is large. */
-const ruler: Ruler = { width: (text) => [...text].length * 0.5, cap: 0.8 };
+const ruler: Ruler = {
+  width: (text) => [...text].length * 0.5,
+  cap: 0.8,
+  ink: (letter) => ({ up: letter === "Ü" ? 1 : /[bdfhklt\p{Lu}]/u.test(letter) ? 0.8 : letter.trim() ? 0.6 : 0, down: /[gjpqy]/.test(letter) ? 0.2 : 0 }),
+};
 const room: Room = { width: 1000, height: 420, size: 200, small: 20, lines: 3 };
 const set = (text: string, change: Partial<Room> = {}, style: "Poster" | "Clean" = "Poster") => {
   const lines = fitText(text, style, { ...room, ...change }, ruler);
@@ -51,18 +55,26 @@ describe("setting a headline", () => {
 });
 
 describe("the room between two lines", () => {
-  const leading = (text: string, style: "Poster" | "Clean" = "Poster"): number => {
-    const { lines, leading, size } = set(text, { height: 10_000, lines: 2 }, style);
+  const leading = (text: string, style: "Poster" | "Clean" = "Poster", centred = false): number => {
+    const { lines, leading, size } = set(text, { height: 10_000, lines: 2, centred }, style);
     expect(lines).toHaveLength(2);
     return Number((leading / size).toFixed(2));
   };
 
   it("is small on a poster, and larger where letters would touch", () => {
     expect(leading("aaaaa aaaa\nbbbbb bbbb")).toBe(0.92);
-    expect(leading("drop yours\nin here now")).toBe(1.02);
-    expect(leading("vom Film\nÜberall mehr")).toBe(1.02);
-    // What hangs from the last line touches nothing.
+    // The p stands above the h.
+    expect(leading("drop yours\nin here now")).toBe(1.05);
+    expect(leading("vom Film\nÜberall mehr")).toBe(1.05);
+    // Tails above low letters, or on the last line, have room enough.
+    expect(leading("yes yes\nno room")).toBe(0.92);
     expect(leading("aaaaa aaaa\nany shape")).toBe(0.92);
+  });
+
+  it("depends on which letters stand above each other", () => {
+    // From the left the p is above the n, from the middle it is above the h.
+    expect(leading("up\nanchor")).toBe(0.92);
+    expect(leading("up\nanchor", "Poster", true)).toBe(1.05);
   });
 
   it("depends on the script", () => {

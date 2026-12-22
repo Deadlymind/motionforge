@@ -6,7 +6,7 @@ import type { Ruler } from "./text";
 import { type Camera, formats, moves, textPlaces, textStyles } from "./types";
 
 /** Every letter is half as wide as it is high. */
-const ruler: Ruler = { width: (text) => text.length * 0.5, cap: 0.72 };
+const ruler: Ruler = { width: (text) => text.length * 0.5, cap: 0.72, ink: () => ({ up: 0.72, down: 0.2 }) };
 const content: Content = { text: "A headline", style: "Clean", place: "Above", picture: 1.6, frame: "Browser" };
 const layout = layoutOf(16 / 9, content, ruler);
 

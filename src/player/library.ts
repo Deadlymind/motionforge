@@ -261,6 +261,7 @@ export class Library {
 
   dispose(): void {
     this.#release?.();
+    this.#release = undefined;
     for (const item of this.#items.values()) {
       item.small?.close();
       item.full?.close();

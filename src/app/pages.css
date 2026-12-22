@@ -14,7 +14,7 @@
 }
 .sheet h1 {
   font-size: calc(var(--narrow) * clamp(64px, 9.4vw, 156px));
-  line-height: 0.84;
+  line-height: calc(0.92 + var(--loose));
 }
 .sheet > header p {
   max-width: 44ch;
@@ -22,7 +22,7 @@
 }
 .sheet h2 {
   font-size: calc(var(--narrow) * clamp(34px, 3.2vw, 52px));
-  line-height: 0.95;
+  line-height: max(1.06, 0.92 + var(--loose));
 }
 
 /* Guide: a list of cues, each with its frame */
@@ -155,7 +155,7 @@
   font-family: var(--display);
   font-size: 30px;
   font-weight: 700;
-  line-height: 1.02;
+  line-height: max(1.06, 0.92 + var(--loose));
   list-style: none;
   cursor: pointer;
 }

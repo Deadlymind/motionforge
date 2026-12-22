@@ -6,7 +6,7 @@ import { handAt } from "./pointer";
 import { sampleFilm } from "./sample";
 import type { Aimed } from "./types";
 
-const layout = layoutOf(16 / 9, { text: "A headline", style: "Clean", place: "Above", picture: 1.6, frame: "Browser" }, { width: (text) => text.length * 0.5, cap: 0.72 });
+const layout = layoutOf(16 / 9, { text: "A headline", style: "Clean", place: "Above", picture: 1.6, frame: "Browser" }, { width: (text) => text.length * 0.5, cap: 0.72, ink: () => ({ up: 0.72, down: 0.2 }) });
 
 describe("the pointer", () => {
   it("is on the spot when it clicks, and stays there", () => {

@@ -67,7 +67,7 @@ describe("the way of a page", () => {
 });
 
 describe("the window of a page", () => {
-  const ruler = { width: (text: string) => text.length * 0.5, cap: 0.72 };
+  const ruler = { width: (text: string) => text.length * 0.5, cap: 0.72, ink: () => ({ up: 0.72, down: 0.2 }) };
   const see = (format: (typeof formats)[number], frame: (typeof frames)[number], place: (typeof textPlaces)[number], picture: number, text = "A headline") => layoutOf(ratioOf(format), { text, style: "Poster", place, picture, window: true, frame }, ruler);
   it("lets the page be read, and stays inside the film", () => {
     for (const format of formats)

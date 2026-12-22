@@ -28,6 +28,8 @@
   --text: var(--font-text), system-ui, sans-serif;
   /* Large type is set in a narrow face. Scripts that have none are as wide as they are, so they get a smaller size. */
   --narrow: 1;
+  /* The large headings are set as tightly as their English letters allow. Other words may have tails and accents above each other. */
+  --loose: 0;
 
   --k-paper: var(--panel);
   --k-ink: var(--ink);
@@ -79,8 +81,12 @@ body {
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
 }
+html:not([lang="en"]) {
+  --loose: 0.12;
+}
 html:is([lang="ar"], [lang="ur"], [lang="hi"], [lang="bn"]) {
   --narrow: 0.62;
+  --loose: 0.3;
 }
 html[lang="vi"] body {
   /* Instrument Sans has no Vietnamese letters, and half a word in another face looks broken. */
@@ -104,7 +110,7 @@ main {
 :where(h1, h2, h3) {
   font-family: var(--display);
   font-weight: 900;
-  line-height: 0.9;
+  line-height: calc(0.92 + var(--loose));
   text-wrap: balance;
 }
 :where(p) {

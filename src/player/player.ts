@@ -135,6 +135,7 @@ export class Player {
 
   dispose(): void {
     cancelAnimationFrame(this.#request);
+    this.#request = 0;
     this.#voice?.stop();
     this.#voice = undefined;
     this.#playing = false;

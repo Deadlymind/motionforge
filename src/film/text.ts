@@ -3,8 +3,8 @@
 // size, so a thumbnail breaks its lines exactly like the finished video.
 import type { TextStyle } from "./types";
 
-/** How wide a text runs, and how tall its capitals are, for one style. In units of the font size. */
-export type Ruler = { width: (text: string) => number; cap: number };
+/** How wide a text runs, how tall its capitals are, and how far one letter reaches above and below its line, for one style. In units of the font size. */
+export type Ruler = { width: (text: string) => number; cap: number; ink: (letter: string) => { up: number; down: number } };
 
 export type Room = {
   width: number;
@@ -15,6 +15,8 @@ export type Room = {
   lines: number;
   /** Keep to one line as long as it does not have to shrink below this share of the largest size. */
   single?: number;
+  /** The lines share their middle, not their beginning. */
+  centred?: boolean;
 };
 
 export type Lines = {
@@ -107,19 +109,31 @@ function balance(paragraphs: readonly Piece[][], lines: string[], width: number,
   return best;
 }
 
-// What reaches below the line, and what stands higher than a capital. Set tightly, the two would run into each other.
-// Accents are looked at apart from their letters.
-const hanging = /[gjpqyQдцщруфЦЩД,;()]|\u0323|\u0326|\u0327|\u0328/u;
-const crowned = /\p{Lu}\p{M}|\p{M}{2}/u;
-const touch = (above: string, below: string): boolean => hanging.test(above.normalize("NFD")) || crowned.test(below.normalize("NFD"));
+/** Air between the letters of two lines that stand above each other, and beside each other. */
+const air = { above: 0.05, beside: 0.02 };
+
+/** From one baseline to the next, so that nothing that hangs from the upper line runs into something that stands on the lower one. */
+function clearance(above: string, below: string, centred: boolean, ruler: Ruler): number {
+  const places = (line: string) => {
+    const start = centred ? -ruler.width(line) / 2 : 0;
+    let before = "";
+    return letters(line).map((letter) => {
+      const from = start + ruler.width(before);
+      before += letter;
+      return { from, to: start + ruler.width(before) + air.beside, ...ruler.ink(letter) };
+    });
+  };
+  const lower = places(below);
+  return places(above).reduce((most, { from, to, down }) => lower.reduce((far, one) => (from < one.to && one.from < to ? Math.max(far, down + one.up) : far), most), 0) + air.above;
+}
 
 /** From one baseline to the next, in units of the font size. A poster is set as tightly as its letters allow. */
-function leadingOf(style: TextStyle, lines: readonly string[]): number {
+function leadingOf(style: TextStyle, lines: readonly string[], centred: boolean, ruler: Ruler): number {
   const text = lines.join(" ");
   if (tallScripts.test(text)) return 1.4;
   if (joinedScripts.test(text)) return style === "Poster" ? 1.1 : 1.25;
   if (style !== "Poster") return 1.12;
-  return lines.some((line, index) => index > 0 && touch(lines[index - 1], line)) ? 1.02 : 0.92;
+  return lines.reduce((most, line, index) => (index ? Math.max(most, clearance(lines[index - 1], line, centred, ruler)) : most), 0.92);
 }
 
 /** How far letters hang below the line, in units of the font size. */
@@ -131,8 +145,16 @@ export function fitText(text: string, style: TextStyle, room: Room, ruler: Ruler
     .map(piecesOf)
     .filter((pieces) => pieces.length);
   if (!paragraphs.length) return null;
-  const tall = (lines: readonly string[], size: number): number => (ruler.cap + (lines.length - 1) * leadingOf(style, lines)) * size;
-  const set = (lines: string[], size: number): Lines => ({ lines, size, leading: leadingOf(style, lines) * size, cap: ruler.cap * size, width: widest(lines, ruler) * size, height: tall(lines, size) });
+  // Most sizes break the lines at the same places.
+  const known = new Map<string, number>();
+  const leading = (lines: readonly string[]): number => {
+    const key = lines.join("\n");
+    const found = known.get(key) ?? leadingOf(style, lines, !!room.centred, ruler);
+    known.set(key, found);
+    return found;
+  };
+  const tall = (lines: readonly string[], size: number): number => (ruler.cap + (lines.length - 1) * leading(lines)) * size;
+  const set = (lines: string[], size: number): Lines => ({ lines, size, leading: leading(lines) * size, cap: ruler.cap * size, width: widest(lines, ruler) * size, height: tall(lines, size) });
 
   // A headline often reads best on one line, even a little smaller.
   if (room.single && paragraphs.length === 1) {

@@ -20,6 +20,15 @@ type Props = {
   setOnly: (only: boolean) => void;
 };
 
+/** Keys that a slider or a choice in here needs for itself, or that would do harm. All the others drive the film. */
+function keeps(target: EventTarget, key: string): boolean {
+  if (key === "Delete" || key === "Backspace") return true;
+  const field = target instanceof Element ? target.closest("input, textarea, [role=tab]") : null;
+  const kind = field instanceof HTMLInputElement ? field.type : null;
+  if (key === " ") return kind !== null && kind !== "range";
+  return field !== null && kind !== "checkbox" && /^(Arrow|Home|End|Page)/.test(key);
+}
+
 /** What can be changed about the shot and the film. A column at the side, a sheet from below on a small screen. */
 export function Inspector({ desk, tab, onTab, onClose, headline, only, setOnly }: Props) {
   const names: Record<Tab, string> = { text: t("Text"), camera: t("Camera"), shot: t("Shot"), film: t("Film"), sound: t("Sound") };
@@ -37,9 +46,7 @@ export function Inspector({ desk, tab, onTab, onClose, headline, only, setOnly }
       className="inspector"
       aria-label={t("What can be changed")}
       onKeyDown={(event) => {
-        // These keys belong to the sliders and choices in here, not to the film.
-        const ticks = event.key === " " && event.target instanceof HTMLInputElement && event.target.type !== "range";
-        if (ticks || /^(Arrow|Home|End|Page|Delete|Backspace)/.test(event.key)) event.stopPropagation();
+        if (keeps(event.target, event.key)) event.stopPropagation();
         if (event.key === "Escape") {
           onClose();
           document.getElementById(`tab-${tab}`)?.focus();

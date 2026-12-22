@@ -45,5 +45,9 @@ export function rulerFor(c: Context, style: TextStyle, whole: string, faces: Typ
     measured.set(key, value);
     return value;
   };
-  return { width: (text) => measure("width", text, (metrics) => metrics.width), cap: measure("cap", "H", (metrics) => metrics.actualBoundingBoxAscent) || 0.7 };
+  return {
+    width: (text) => measure("width", text, (metrics) => metrics.width),
+    cap: measure("up", "H", (metrics) => metrics.actualBoundingBoxAscent) || 0.7,
+    ink: (letter) => ({ up: measure("up", letter, (metrics) => metrics.actualBoundingBoxAscent), down: measure("down", letter, (metrics) => metrics.actualBoundingBoxDescent) }),
+  };
 }

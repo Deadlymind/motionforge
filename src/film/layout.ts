@@ -78,7 +78,7 @@ export function layoutOf(ratio: number, { text, style, place: wanted, picture, w
 
   if (picture === null) {
     const side = place === "Left" || place === "Right";
-    const lines = fit({ width: (width - 2 * pad) * (side ? 0.8 : 1) - (label ? 60 : 0), height: height - 2.4 * pad, size: sizes.card * (tall ? 0.94 : 1) * loudness(style, text), lines: tall ? 7 : 5 });
+    const lines = fit({ width: (width - 2 * pad) * (side ? 0.8 : 1) - (label ? 60 : 0), height: height - 2.4 * pad, size: sizes.card * (tall ? 0.94 : 1) * loudness(style, text), lines: tall ? 7 : 5, centred: !side });
     if (!lines) return { width, height, text: null, picture: none, page: 0, rim: 0, side: 0, stage: whole };
     const x = place === "Left" ? pad * 1.3 : place === "Right" ? width - pad * 1.3 - lines.width : (width - lines.width) / 2;
     const y = place === "Above" ? pad * 1.6 : place === "Below" ? height - pad * 1.6 - lines.height : (height - lines.height) / 2;
@@ -122,7 +122,7 @@ export function layoutOf(ratio: number, { text, style, place: wanted, picture, w
     return { width, height, text: { ...lines, box: { x, y: (height - lines.height) / 2, width: column - extra.x, height: lines.height }, align: "start" }, ...hung, stage };
   }
 
-  const lines = fit({ width: width - 2 * pad - extra.x, height: height * (tall ? 0.34 : 0.3), size: sizes.line * (tall ? (poster ? 1.35 : 1.15) : 1), lines: tall ? 4 : 2, single: poster ? (tall ? undefined : 0.58) : 0.74 });
+  const lines = fit({ width: width - 2 * pad - extra.x, height: height * (tall ? 0.34 : 0.3), size: sizes.line * (tall ? (poster ? 1.35 : 1.15) : 1), lines: tall ? 4 : 2, single: poster ? (tall ? undefined : 0.58) : 0.74, centred: true });
   const plate = (lines?.size ?? 0) * extra.y;
   const words = lines ? lines.height + 2 * plate : 0;
   const above = place === "Above";
