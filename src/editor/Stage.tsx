@@ -9,7 +9,7 @@ import { type Layout, ratioOf } from "@/film/layout";
 import type { PaintOptions, Supplies } from "@/film/paint";
 import type { Camera, Film, Spot } from "@/film/types";
 import { t } from "@/i18n";
-import { layoutOn, lookNow, type Part, partUnder } from "@/player/locate";
+import { layoutOn, lookNow, pageNow, type Part, partUnder } from "@/player/locate";
 import type { Player } from "@/player/player";
 import { Screen } from "@/player/Screen";
 import type { Phase } from "@/player/Timeline";
@@ -27,7 +27,8 @@ type Props = {
   index: number;
   aiming: boolean;
   onAiming: (aiming: boolean) => void;
-  onCamera: (camera: Camera, phase: Phase) => void;
+  /** `at` is where the page stood behind its window when someone pointed at it. */
+  onCamera: (camera: Camera, phase: Phase, at?: number) => void;
   onText: () => void;
   onPlayShot: () => void;
 };
@@ -57,7 +58,7 @@ export function Stage({ player, film, supplies, index, aiming, onAiming, onCamer
     player.pause();
     const aimed = aimedCamera(film, shot);
     onAiming(true);
-    onCamera({ ...aimed, to: aimAt(layout, spot, Math.max(aimed.to.zoom, 1.25)), spot }, "done");
+    onCamera({ ...aimed, to: aimAt(layout, spot, Math.max(aimed.to.zoom, 1.25)), spot }, "done", aiming ? undefined : pageNow(film, player.time));
   };
 
   return (

@@ -16,6 +16,8 @@ import {
   longestText,
   moves,
   newId,
+  type Page,
+  type Part,
   type Shot,
   type Spot,
   textPlaces,
@@ -68,14 +70,18 @@ function readSpot(value: unknown): Spot {
   const { x, y } = record(value);
   return { x: number(x, 0, 1), y: number(y, 0, 1) };
 }
+function readPart(value: unknown): Part {
+  if (value === undefined) return {};
+  const [start, end] = list(value, 2);
+  return { part: [number(start, 0, 1), number(end, 0, 1)] };
+}
+function readPage(value: unknown): Page {
+  const { from, to, part } = record(value);
+  return { from: number(from, 0, 1), to: number(to, 0, 1), ...readPart(part) };
+}
 function readCamera(value: unknown): Camera {
   const { move, from, to, part, spot, pointer } = record(value);
-  let share: readonly [number, number] | undefined;
-  if (part !== undefined) {
-    const [start, end] = list(part, 2);
-    share = [number(start, 0, 1), number(end, 0, 1)];
-  }
-  const rest = share ? { part: share } : {};
+  const rest = readPart(part);
   if (move === "Aimed") return { move, from: readAim(from), to: readAim(to), ...(spot === undefined ? {} : { spot: readSpot(spot) }), ...(pointer === true ? { pointer } : {}), ...rest };
   return { move: oneOf(move, moves), ...rest };
 }
@@ -87,7 +93,7 @@ function readBackdrop(value: unknown): Backdrop {
 const lastSample = 3;
 
 /** Checks a film from a file or from storage. `media` turns the name of a file into its id, or refuses. */
-export function readFilm(value: unknown, media: (name: string) => string): Film {
+function readFilm(value: unknown, media: (name: string) => string): Film {
   const film = record(value);
   const look = record(film.look);
   const shots = list(film.shots, mostShots).map((entry): Shot => {
@@ -102,6 +108,7 @@ export function readFilm(value: unknown, media: (name: string) => string): Film 
       style: oneOf(shot.style, textStyles),
       place: oneOf(shot.place, textPlaces),
       camera: readCamera(shot.camera),
+      ...(shot.page === undefined ? {} : { page: readPage(shot.page) }),
       seconds: number(shot.seconds, shortest, longest),
       ...(shot.enter === undefined ? {} : { enter: oneOf(shot.enter, transitions) }),
       ...(shot.backdrop === undefined ? {} : { backdrop: readBackdrop(shot.backdrop) }),
@@ -145,7 +152,7 @@ export function pack(film: Film, file: (id: string) => File | undefined): Blob {
   return new Blob([size, manifest, ...files.map(({ found }) => found)], { type: "application/octet-stream" });
 }
 
-export type Opened = { film: Film; files: Map<string, { file: File; kind: "image" | "audio" }> };
+type Opened = { film: Film; files: Map<string, { file: File; kind: "image" | "audio" }> };
 
 /** Reads a project of any version. The files get new ids, so that they never meet others. */
 export async function unpack(blob: Blob): Promise<Opened> {

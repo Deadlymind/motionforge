@@ -50,7 +50,7 @@ function clear(layout: Layout, look: Look): Look {
 }
 
 /** The two ends of a camera move. `turn` is the tilt in radians at both ends. With a layout, ready-made moves make room for the headline. */
-export function endsOf(camera: Camera, energy: number, layout?: Layout): { from: Look; to: Look } {
+function endsOf(camera: Camera, energy: number, layout?: Layout): { from: Look; to: Look } {
   const ends = plainEnds(camera, energy);
   return layout?.picture.width && camera.move !== "Aimed" ? { from: clear(layout, ends.from), to: clear(layout, ends.to) } : ends;
 }
@@ -95,15 +95,6 @@ export function lookAt(camera: Camera, energy: number, progress: number, layout?
   const [start, end] = camera.part ?? [0, 1];
   const { from, to } = endsOf(camera, energy, layout);
   return between(from, to, ease(camera, mix(start, end, clamp(progress))));
-}
-
-export function splitCamera(camera: Camera, progress: number): [Camera, Camera] {
-  const [start, end] = camera.part ?? [0, 1];
-  const middle = mix(start, end, progress);
-  return [
-    { ...camera, part: [start, middle] },
-    { ...camera, part: [middle, end] },
-  ];
 }
 
 /** Any camera as a start and an end frame, so that both can be dragged. */

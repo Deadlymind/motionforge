@@ -2,7 +2,7 @@
 // Form controls of the editor. All of them are native fields underneath.
 import { type ReactNode, useEffect, useId, useState } from "react";
 import { clamp } from "@/film/types";
-import { decimal } from "@/player/time";
+import { decimal, typed, untyped } from "@/player/time";
 
 type Option<T extends string> = { value: T; label: string; picture?: ReactNode; /** Why it cannot be chosen. */ closed?: string; title?: string };
 type ChoiceProps<T extends string> = {
@@ -64,15 +64,15 @@ type SliderProps = {
 export function Slider({ label, value, min, max, step, reach = max, unit, onChange, disabled, hint }: SliderProps) {
   const id = useId();
   const places = step >= 1 ? 0 : 2;
-  const written = String(Number(value.toFixed(places)));
+  const written = typed(value, places);
   const [draft, setDraft] = useState<string | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: a change from elsewhere, for example undo, wins over a half-typed number
   useEffect(() => setDraft(null), [value]);
   const finish = () => {
     if (draft === null) return;
-    const number = Number(draft.replace(",", "."));
+    const number = untyped(draft);
     setDraft(null);
-    if (draft.trim() && Number.isFinite(number)) onChange(clamp(number, min, max));
+    if (Number.isFinite(number)) onChange(clamp(number, min, max));
   };
   return (
     <div className="slider">
@@ -85,7 +85,7 @@ export function Slider({ label, value, min, max, step, reach = max, unit, onChan
           aria-label={label}
           value={draft ?? written}
           disabled={disabled}
-          onChange={(event) => setDraft(event.target.value.replace(/[^\d.,-]/g, "").slice(0, 7))}
+          onChange={(event) => setDraft(event.target.value.replace(/[^\p{Nd}.,٫-]/gu, "").slice(0, 7))}
           onBlur={finish}
           onKeyDown={(event) => {
             if (event.key === "Enter") finish();

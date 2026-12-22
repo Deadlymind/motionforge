@@ -4,8 +4,9 @@
 // taken along to the editor.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { aimAt } from "@/film/camera";
-import { aimedCamera, changeShot } from "@/film/edit";
+import { aimedCamera, changeCamera, type Found } from "@/film/edit";
 import { explain } from "@/film/media-error";
+import { kindOf, wholePage } from "@/film/page";
 import { presented, sampleFilm } from "@/film/sample";
 import { cue, lengthOf } from "@/film/schedule";
 import type { Film, Format, Spot } from "@/film/types";
@@ -14,7 +15,7 @@ import { toast, useCommands, useIntake } from "@/kit";
 import { leaveFilm } from "@/player/handover";
 import { type LeftOut, tellLeftOut } from "@/player/left-out";
 import { Library } from "@/player/library";
-import { layoutOn } from "@/player/locate";
+import { layoutOn, pageNow } from "@/player/locate";
 import { useMedia, usePlayer, usePlaying, useSupplies, useVisible } from "@/player/use-player";
 import type { SongFacts } from "@/sound/facts";
 import { builtInTrack } from "@/sound/tracks";
@@ -89,7 +90,7 @@ export function Home({ song }: { song: SongFacts }) {
     if (!layout) return;
     const shot = film.shots[index];
     const camera = aimedCamera(film, shot);
-    change(changeShot(film, index, { camera: { ...camera, to: aimAt(layout, spot, Math.max(camera.to.zoom, 1.6)), spot, pointer: true } }));
+    change(changeCamera(film, index, { ...camera, to: aimAt(layout, spot, Math.max(camera.to.zoom, 1.6)), spot, pointer: true }, pageNow(film, player.time)));
     if (calm) {
       player.pause();
       player.seek(start + shot.seconds * 0.8);
@@ -106,12 +107,14 @@ export function Home({ song }: { song: SongFacts }) {
     multiple: true,
     dropText: t("Drop your screenshots into the film"),
     onFiles: async (files) => {
-      const added: { id: string; name: string }[] = [];
+      const added: Found[] = [];
       const bad: LeftOut[] = [];
       const room = latest.current.shots.length;
       for (const file of files.slice(0, room)) {
         try {
-          added.push({ id: await library.addPicture(file), name: file.name });
+          const id = await library.addPicture(file);
+          const size = library.small(id);
+          added.push({ id, name: file.name, ...(size ? kindOf(size) : { tall: false, long: false }) });
         } catch (error) {
           bad.push({ name: file.name, why: explain(error) });
         }
@@ -120,10 +123,7 @@ export function Home({ song }: { song: SongFacts }) {
       if (!added.length) return;
       // It may have been changed while the pictures were read.
       const before = latest.current;
-      const standing = added.every(({ id }) => {
-        const size = library.small(id);
-        return size && size.height > size.width * 1.4;
-      });
+      const standing = added.every(({ tall }) => tall);
       // A few pictures come back like those of the sample. When there are more, every shot gets its own.
       const samples = new Set(before.shots.map(({ picture }) => (picture && "sample" in picture ? picture.sample : null))).size;
       change({
@@ -131,8 +131,8 @@ export function Home({ song }: { song: SongFacts }) {
         look: { ...before.look, frame: standing ? "Phone" : before.look.frame },
         shots: before.shots.map((shot, index) => {
           const slot = added.length <= samples && shot.picture && "sample" in shot.picture ? shot.picture.sample : index;
-          const { id, name } = added[slot % added.length];
-          return { ...shot, picture: { media: id }, name };
+          const { id, name, long } = added[slot % added.length];
+          return { ...shot, picture: { media: id }, name, page: long ? wholePage : undefined };
         }),
       });
       player.seek(0);

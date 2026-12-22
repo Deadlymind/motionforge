@@ -28,6 +28,8 @@ export type Desk = {
   /** A change under way: it is shown at once and becomes a step when it is done. */
   attempt: (film: Film, phase: Phase) => void;
   goTo: (index: number) => void;
+  /** Stops at the beginning, 0, or at the end, 1, of this shot. */
+  show: (end: 0 | 1) => void;
   playShot: () => void;
   aim: () => void;
   split: () => void;

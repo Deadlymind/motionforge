@@ -10,7 +10,7 @@ import { useLocale } from "@/use-locale";
 import { followPointer } from "./follow-pointer";
 import type { Player } from "./player";
 import { Strip } from "./Strip";
-import { clock, decimal, seconds, timecode } from "./time";
+import { clock, seconds, timecode } from "./time";
 import { useMedia, useShotIndex } from "./use-player";
 import "./timeline.css";
 
@@ -489,7 +489,7 @@ function SoundLane({ film, heard, perSecond, centred, edits, onSeek }: { film: F
   };
   return (
     <div className="tl-sound" data-slides={edits && !centred ? "" : undefined} data-sliding={sliding || undefined} onPointerDown={slide}>
-      {sliding ? <output className="tl-bubble">{t("Music starts at {time}", { time: `${decimal(start)} s` })}</output> : null}
+      {sliding ? <output className="tl-bubble">{t("Music starts at {time}", { time: seconds(start) })}</output> : null}
     </div>
   );
 }

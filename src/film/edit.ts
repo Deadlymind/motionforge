@@ -1,8 +1,9 @@
 // Edits to a film as a whole. Everything about the timing of the shots is in
 // schedule.ts.
 import { asAimed, rest } from "./camera";
+import { pageEnds, wholePage } from "./page";
 import { mostShots } from "./schedule";
-import { type Aimed, type Camera, type Film, type Look, newId, type Shot, type Sound } from "./types";
+import { type Aimed, type Camera, type Film, type Look, newId, type Shot, type Sound, tidy } from "./types";
 
 export const changeShot = (film: Film, index: number, change: Partial<Shot>): Film => ({ ...film, shots: film.shots.map((shot, at) => (at === index ? { ...shot, ...change } : shot)) });
 export const changeLook = (film: Film, change: Partial<Look>): Film => ({ ...film, look: { ...film.look, ...change } });
@@ -25,6 +26,14 @@ export function changeText(film: Film, index: number, change: Partial<Pick<Shot,
   return { ...film, shots: film.shots.map((shot, at) => (at >= from && at <= to ? { ...shot, ...next } : shot)) };
 }
 
+/** Another camera move for a shot. A page behind its window goes on from where it began to where it ended, or stops `at` the place where someone has pointed at it. */
+export function changeCamera(film: Film, index: number, camera: Camera, at?: number): Film {
+  const { page, camera: before } = film.shots[index];
+  if (!page) return changeShot(film, index, { camera });
+  const ends = pageEnds(page, before);
+  return changeShot(film, index, { camera, page: at === undefined ? ends : { ...ends, to: tidy(at) } });
+}
+
 /** How close the camera goes when nobody has said it yet. */
 const usualZoom = 2.2;
 /** The camera of a shot, ready to be aimed. Once a film has a pointer, it turns up in the next shots as well. */
@@ -34,13 +43,24 @@ export function aimedCamera(film: Film, { camera }: Shot): Aimed {
   return { move: "Aimed", from: rest, to: { ...rest, zoom: usualZoom }, ...(pointer ? { pointer } : {}) };
 }
 
-export type Found = { id: string; name: string; tall: boolean };
+/** A picture that has just come in. */
+export type Found = { id: string; name: string; tall: boolean; long: boolean };
 /** The camera does something else in each new shot, so that ten screenshots do not move like one. */
 const travels: Camera[] = [{ move: "Push in" }, { move: "Pan right" }, { move: "Pull back" }, { move: "Drift" }, { move: "Pan left" }];
 /** Five beats of the built-in soundtrack. */
 const usual = 2.5;
+/** A page that moves up is enough to look at, and takes a little longer. */
+const scrolling: Pick<Shot, "camera" | "page" | "seconds"> = { camera: { move: "Static" }, page: wholePage, seconds: 4 };
 
-export const shotOf = ({ id, name }: Found, order: number): Shot => ({ id: newId(), picture: { media: id }, name, text: "", style: "Poster", place: "Above", camera: travels[order % travels.length], seconds: usual });
+export const shotOf = ({ id, name, long }: Found, order: number): Shot => ({
+  id: newId(),
+  picture: { media: id },
+  name,
+  text: "",
+  style: "Poster",
+  place: "Above",
+  ...(long ? scrolling : { camera: travels[order % travels.length], seconds: usual }),
+});
 export const titleCard = (text: string): Shot => ({ id: newId(), picture: null, name: "", text, style: "Poster", place: "Over", camera: { move: "Static" }, seconds: usual });
 
 const builtIn: Sound = { media: null, name: "", volume: 70, start: 0, fade: true };

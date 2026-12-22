@@ -1,6 +1,6 @@
 // The outline of a sound, for drawing: the loudest moment of every hundredth
 // of a second.
-export const peaksPerSecond = 100;
+const peaksPerSecond = 100;
 
 export function peaksOf(channels: readonly Float32Array[], rate: number): Float32Array<ArrayBuffer> {
   const length = channels[0]?.length ?? 0;

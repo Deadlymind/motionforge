@@ -7,6 +7,10 @@ import { directionOf, fitText, type Room } from "./text";
 import type { TextStyle } from "./types";
 
 export const footageSize = { width: 1440, height: 900 };
+const barHeight = 88;
+/** One more picture: all four screens as one long page. */
+export const longSample = 4;
+export const footageSizeOf = (index: number): { width: number; height: number } => (index === longSample ? { width: footageSize.width, height: barHeight + 4 * (footageSize.height - barHeight) } : footageSize);
 
 export type Words = {
   rtl: boolean;
@@ -292,12 +296,28 @@ function forecast(pen: Pen): void {
   bar(pen, 3, true);
 }
 
-export const footageCount = 4;
+const screens = [overview, stands, profile, forecast];
 
-/** Draws one screen into 1440 by 900 units. */
-export function paintFootage(c: Context, index: number, words: Words, faces: Typefaces): void {
+/** Draws one screen into 1440 by 900 units, or as much of the long page as can be seen between two heights. */
+export function paintFootage(c: Context, index: number, words: Words, faces: Typefaces, [top, bottom]: readonly [number, number] = [0, Number.POSITIVE_INFINITY]): void {
   const pen: Pen = { c, words, faces };
+  const { width, height } = footageSize;
+  if (index === longSample) {
+    screens.forEach((_, at) => {
+      const start = at * (height - barHeight);
+      if (start > bottom || start + height < top) return;
+      c.save();
+      c.translate(0, start);
+      // Only the first one keeps its bar.
+      c.beginPath();
+      c.rect(0, at ? barHeight : 0, width, height);
+      c.clip();
+      paintFootage(c, at, words, faces);
+      c.restore();
+    });
+    return;
+  }
   c.fillStyle = paper;
-  c.fillRect(0, 0, footageSize.width, footageSize.height);
-  [overview, stands, profile, forecast][index % footageCount](pen);
+  c.fillRect(0, 0, width, height);
+  screens[index % screens.length](pen);
 }

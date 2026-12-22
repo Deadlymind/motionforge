@@ -1,10 +1,10 @@
 "use client";
 // The film under the playhead and everything that can be done to it.
 import { useCallback } from "react";
-import { aimedCamera, changeShot, filmOf, insertShots, titleCard } from "@/film/edit";
+import { aimedCamera, changeCamera, filmOf, insertShots, titleCard } from "@/film/edit";
 import { showpiece } from "@/film/paint";
 import { isSample, sampleFilm } from "@/film/sample";
-import { duplicate, everyBeats, fitToBeats, lengthOf, nearest, remove, reorder, setLength, shortest, splitAt, startsOf } from "@/film/schedule";
+import { duplicate, everyBeats, fitToBeats, lengthOf, mostShots, nearest, remove, reorder, setLength, shortest, splitAt, startsOf } from "@/film/schedule";
 import type { Film } from "@/film/types";
 import { plural, t } from "@/i18n";
 import { toast } from "@/kit";
@@ -72,6 +72,14 @@ export function useDesk({ filing, files, soundtrack, player, shown, index, suppl
     edit,
     attempt,
     goTo: (to) => visit(player, shown, to),
+    show: (end) => {
+      const start = startsOf(film.shots)[index];
+      player.pause();
+      // Someone who aims the camera looks at the end of the shot.
+      if (!end) setAiming(null);
+      // Behind the transition from the shot before, and ahead of the next one.
+      player.seek(end ? start + shot.seconds - 0.02 : start + Math.min(film.look.blend, shot.seconds / 3));
+    },
     playShot: () => {
       const from = startsOf(film.shots)[index];
       setAiming(null);
@@ -81,10 +89,14 @@ export function useDesk({ filing, files, soundtrack, player, shown, index, suppl
     aim: () => {
       if (!shot.picture) return;
       player.pause();
-      if (shot.camera.move !== "Aimed" || shot.camera.part) edit((now) => changeShot(now, index, { camera: aimedCamera(now, now.shots[index]) }));
+      if (shot.camera.move !== "Aimed" || shot.camera.part) edit((now) => changeCamera(now, index, aimedCamera(now, now.shots[index])));
       setAiming(shot.id);
     },
     split: () => {
+      if (film.shots.length >= mostShots) {
+        toast.error(t("A film holds up to {count} shots.", { count: mostShots }), { id: "split" });
+        return;
+      }
       const halves = splitAt(film.shots, player.time);
       if (!halves) {
         toast.error(t("There is nothing to split here."), { id: "split", description: t("Move the playhead further away from the edge of the shot.") });

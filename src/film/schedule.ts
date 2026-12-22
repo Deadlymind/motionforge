@@ -1,6 +1,6 @@
 // When each shot begins and ends, and every edit that changes it. The shots of
 // a film stand edge to edge, so an edit never leaves a gap.
-import { splitCamera } from "./camera";
+import { splitPath } from "./page";
 import { clamp, newId, type Shot, tidy } from "./types";
 
 export const shortest = 0.2;
@@ -63,10 +63,11 @@ export function splitAt(shots: readonly Shot[], time: number): { shots: Shot[]; 
   const { index, elapsed, progress } = cue(shots, time);
   const shot = shots[index];
   if (elapsed < shortest || shot.seconds - elapsed < shortest) return null;
-  const [first, second] = splitCamera(shot.camera, progress);
+  const [first, second] = splitPath(shot.camera, progress);
+  const pages = shot.page && splitPath(shot.page, progress);
   const halves: Shot[] = [
-    { ...shot, camera: first, seconds: tidy(elapsed) },
-    { ...shot, id: newId(), camera: second, seconds: tidy(shot.seconds - tidy(elapsed)), enter: "Cut" },
+    { ...shot, camera: first, ...(pages ? { page: pages[0] } : {}), seconds: tidy(elapsed) },
+    { ...shot, id: newId(), camera: second, ...(pages ? { page: pages[1] } : {}), seconds: tidy(shot.seconds - tidy(elapsed)), enter: "Cut" },
   ];
   return { shots: [...shots.slice(0, index), ...halves, ...shots.slice(index + 1)], index: index + 1 };
 }

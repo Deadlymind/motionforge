@@ -44,7 +44,7 @@ html:not([lang="en"]) .first {
   /* Room for the letters that hang below the last line: the panel under it has a ground of its own. */
   padding-bottom: 0.12em;
   font-size: calc(var(--narrow) * clamp(56px, min(7.4vw - 14px, 11.4svh), 150px));
-  line-height: 0.86;
+  line-height: 0.91;
   letter-spacing: -0.008em;
 }
 .bay-words {
@@ -168,7 +168,7 @@ html:not([lang="en"]) .first {
 }
 :is(.shapes, .beat, .moves, .delivery) h2 {
   font-size: calc(var(--narrow) * clamp(50px, 6.2vw, 104px));
-  line-height: 0.88;
+  line-height: 0.93;
 }
 :is(.shapes-head, .beat-words, .moves-head, .delivery-head) > p {
   max-width: 52ch;
@@ -514,7 +514,7 @@ html:not([lang="en"]) .first {
   /* The tracks reach down to the button at the lower edge of the screen: what is left after the header, the film, the
      headline and two rows to play with. */
   .bay > .tl {
-    height: clamp(208px, calc(100svh - 278px - 56.25vw - 22.6vw), 300px);
+    height: clamp(208px, calc(100svh - 278px - 56.25vw - 23.9vw), 300px);
   }
   .bay-play {
     flex: none;

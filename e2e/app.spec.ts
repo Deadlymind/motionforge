@@ -18,6 +18,21 @@ const near = (a: readonly number[], b: readonly number[], within = 14) => a.ever
 const tangerine = [255, 138, 31];
 const teal = [88, 172, 168];
 
+/** The whole of a website in one picture: a band at the top, lines of text, a band at the end. */
+const website = (height: number) =>
+  png(
+    1366,
+    height,
+    (x, y) => {
+      if (y < 880) return [30, 90, 160, 255];
+      if (y > height - 880) return [150, 40, 60, 255];
+      return y % 56 < 16 && x > 150 && x < 1220 - (Math.floor(y / 56) % 5) * 110 ? [70, 72, 78, 255] : [244, 243, 238, 255];
+    },
+    "website.png",
+  );
+const itsTop = [30, 90, 160];
+const itsEnd = [150, 40, 60];
+
 const openEditor = async (page: Page) => {
   await page.goto("/editor/");
   await expect(page.locator(".editor:not([data-booting])")).toBeVisible();
@@ -172,6 +187,15 @@ test.describe("the film on the home page", () => {
     await expect(page.getByText("Your screenshots are in the film.")).toBeVisible();
     await expect.poll(async () => near(await colourAt(page, ".bay-screen canvas", 0.5, 0.7), [20, 60, 200], 6)).toBe(true);
     await shoot(page, "home-own-pictures");
+    // A long one scrolls. The first shot lasts two and a half seconds.
+    const again = page.waitForEvent("filechooser");
+    await page.getByRole("button", { name: "Use my screenshots" }).click();
+    await (await again).setFiles([website(4000)]);
+    await expect.poll(async () => near(await colourAt(page, ".bay-screen canvas", 0.5, 0.7), itsTop, 6)).toBe(true);
+    for (const key of ["Shift+ArrowRight", "Shift+ArrowRight", "ArrowRight", "ArrowRight", "ArrowRight", "ArrowRight"]) await page.locator("body").press(key);
+    await expect.poll(async () => near(await colourAt(page, ".bay-screen canvas", 0.5, 0.7), itsEnd, 6)).toBe(true);
+    await page.locator(".k-toasts").getByRole("button", { name: "Undo" }).last().click();
+    await expect.poll(async () => near(await colourAt(page, ".bay-screen canvas", 0.5, 0.7), [20, 60, 200], 6)).toBe(true);
     await page.getByRole("link", { name: "Open this film in the editor" }).click();
     await page.waitForURL("**/editor/");
     await expect(clips(page).first()).toContainText("blue.png");
@@ -276,6 +300,14 @@ test.describe("the editor", () => {
       await page.waitForTimeout(250);
       await shoot(page, `editor-${tab.toLowerCase()}`);
     }
+    // In the panel the keyboard belongs to its fields: Space ticks instead of playing, and Delete deletes no shot.
+    const fade = page.getByRole("checkbox", { name: "Fade out at the end" });
+    await fade.focus();
+    await page.keyboard.press("Space");
+    await expect(fade).not.toBeChecked();
+    await expect(page.getByRole("button", { name: "Play", exact: true })).toBeVisible();
+    await page.keyboard.press("Delete");
+    await expect(clips(page)).toHaveCount(11);
     expect(problems).toEqual([]);
   });
 
@@ -430,6 +462,94 @@ test.describe("the editor", () => {
     await expect(clips(page)).toHaveCount(2);
     await expect(clips(page).last()).toContainText("tall.png");
     expect(problems).toEqual([]);
+  });
+
+  test("scrolls through a screenshot that is longer than a screen", async ({ page }) => {
+    test.setTimeout(120_000);
+    const problems = watch(page);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await openEditor(page);
+    const chooser = page.waitForEvent("filechooser");
+    await page.getByRole("button", { name: "Add screenshots" }).first().click();
+    await (await chooser).setFiles([website(6000)]);
+    await expect(clips(page)).toHaveCount(1);
+    // Left of the middle: there is only the backdrop when the page is a stripe.
+    const seen = () => colourAt(page, ".stage canvas", 0.2, 0.5);
+    await page.locator("body").press("Home");
+    await expect.poll(async () => near(await seen(), itsTop, 6)).toBe(true);
+    await page.locator("body").press("End");
+    await expect.poll(async () => near(await seen(), itsEnd, 6)).toBe(true);
+
+    await page.getByRole("tab", { name: "Camera" }).click();
+    const scroll = page.getByRole("checkbox", { name: "Scroll through the picture" });
+    await expect(scroll).toBeChecked();
+    await scroll.uncheck();
+    await expect.poll(async () => near(await seen(), itsEnd, 40)).toBe(false);
+    await page.locator("body").press("ControlOrMeta+z");
+    await expect(scroll).toBeChecked();
+    await page.locator("body").press("Home");
+    await page.locator("body").press("Shift+ArrowRight");
+    await settle(page, 500);
+    await shoot(page, "editor-page");
+
+    // Whoever clicks something half-way down the page wants to stop there.
+    await page.locator("body").press("Shift+ArrowRight");
+    const stage = await page.locator(".stage-frame").boundingBox();
+    if (!stage) throw new Error("no stage");
+    await page.mouse.click(stage.x + stage.width * 0.4, stage.y + stage.height * 0.5);
+    await expect(page.getByRole("slider", { name: "End of the camera move" })).toBeVisible();
+    await expect(page.getByRole("slider", { name: "Scroll to" })).toHaveValue("50");
+    await expect(page.getByRole("slider", { name: "Scroll from" })).toHaveValue("0");
+    // The film goes to where a change can be seen.
+    const from = page.getByRole("textbox", { name: "Scroll from" });
+    await from.fill("100");
+    await from.press("Enter");
+    await expect(page.getByRole("slider", { name: "End of the camera move" })).toBeHidden();
+    await expect.poll(async () => near(await seen(), itsEnd, 6)).toBe(true);
+
+    await expect(page.locator(".bar-state")).toHaveAttribute("data-state", "saved");
+    await page.reload();
+    await expect(page.locator(".editor:not([data-booting])")).toBeVisible();
+    await page.getByRole("tab", { name: "Camera" }).click();
+    await expect(page.getByRole("slider", { name: "Scroll from" })).toHaveValue("100");
+    await page.getByRole("radio", { name: "Static" }).check();
+    await page.getByRole("textbox", { name: "Scroll to" }).fill("0");
+    await page.getByRole("textbox", { name: "Scroll to" }).press("Enter");
+
+    // In the video as on the screen: now from the end to the top.
+    await page.locator("body").press("ControlOrMeta+s");
+    const dialog = page.getByRole("dialog", { name: "Export video" });
+    await dialog.getByRole("radio", { name: /Small/ }).check();
+    const saving = page.waitForEvent("download", { timeout: 60_000 });
+    await dialog.getByRole("button", { name: "Export video" }).click();
+    const film = await bytesOf(await saving);
+    const start = await look(page, film, "video/mp4", 0.1, 0.2, 0.5);
+    expect(start.length).toBeCloseTo(4, 1);
+    expect(near(start.colour, itsEnd, 22), `the end of the page at the start: ${start.colour}`).toBe(true);
+    const last = await look(page, film, "video/mp4", 3.9, 0.2, 0.5);
+    expect(near(last.colour, itsTop, 22), `the top of the page at the end: ${last.colour}`).toBe(true);
+    expect(problems).toEqual([]);
+  });
+
+  test("says so when not everything fits into a film", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await openEditor(page);
+    const chooser = page.waitForEvent("filechooser");
+    await page.getByRole("button", { name: "Add screenshots" }).first().click();
+    await (await chooser).setFiles(Array.from({ length: 42 }, (_, index) => png(160, 100, () => [(index * 53) % 256, (index * 97) % 256, 120, 255], `screen-${index + 1}.png`)));
+    await expect(page.getByText("2 pictures did not fit.")).toBeVisible();
+    await expect(clips(page)).toHaveCount(40);
+    await expect(page.getByRole("button", { name: "Duplicate", exact: true })).toBeDisabled();
+    await settle(page, 500);
+    await shoot(page, "editor-full");
+    await page.locator("body").press("End");
+    await page.locator("body").press("Shift+ArrowLeft");
+    await page.locator("body").press("ControlOrMeta+b");
+    await expect(page.locator(".k-toasts").getByText("A film holds up to 40 shots.").last()).toBeVisible();
+    await expect(page.getByText("There is nothing to split here.")).toHaveCount(0);
+    await expect(clips(page)).toHaveCount(40);
+    await page.locator("body").press("ControlOrMeta+z");
+    await expect(clips(page)).toHaveCount(9);
   });
 
   test("says what is missing when the browser has cleared files away", async ({ page }) => {

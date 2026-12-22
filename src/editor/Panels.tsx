@@ -5,8 +5,9 @@ import { ArrowLeftRight, ChevronLeft, ChevronRight, Crosshair, Drum, FilePlus2, 
 import { type RefObject, useMemo } from "react";
 import { coloursOf } from "@/film/backdrop";
 import { asAimed, closest, keepOn } from "@/film/camera";
-import { aimedCamera, changeLook, changeShot, changeText, plainLook, runOf } from "@/film/edit";
+import { aimedCamera, changeCamera, changeLook, changeShot, changeText, plainLook, runOf } from "@/film/edit";
 import { placeIn, ratioOf } from "@/film/layout";
+import { pageEnds, wholePage } from "@/film/page";
 import { pictureName } from "@/film/sample";
 import { longest, setLength, shortest, startsOf } from "@/film/schedule";
 import { type Backdrop, backdropNames, type Camera, type Film, type Format, formats, type Frame, frames, longestBrand, longestText, type Move, moves, type Shot, type TextPlace, textPlaces, textStyles, type Transition, transitions } from "@/film/types";
@@ -68,12 +69,22 @@ export function CameraPanel({ desk }: Props) {
   const layout = useLayout(shown, index, supplies);
   const { camera } = shot;
   const energy = film.look.energy;
-  const set = (next: Camera, label?: string) => edit((now) => changeShot(now, index, { camera: next }), label);
+  const set = (next: Camera, label?: string) => edit((now) => changeCamera(now, index, next), label);
+  // Only a picture that is longer than its window has something to scroll.
+  const windowed = useMemo(() => changeShot(shown, index, { page: wholePage }), [shown, index]);
+  const through = useLayout(windowed, index, supplies);
+  const scrolls = !!through && through.page > through.picture.height * 1.2;
   const options = useMemo(() => (["Aimed", ...moves] as AnyMove[]).map((move) => ({ move, film: alone(shown, { ...shot, camera: move === "Aimed" ? aimedCamera(shown, shot) : { move } }) })), [shown, shot]);
   if (!shot.picture) return <p className="empty">{t("This shot is a title card. It has no picture for a camera to move over.")}</p>;
   const aimed = camera.move === "Aimed" ? asAimed(camera, energy) : null;
   const zoom = (end: "from" | "to", value: number) => {
     if (aimed && layout) set({ ...aimed, [end]: keepOn(layout, { ...aimed[end], zoom: value }) }, `zoom-${end}-${shot.id}`);
+  };
+  const page = shot.page && pageEnds(shot.page, camera);
+  /** The film goes to where the change can be seen. */
+  const scroll = (end: "from" | "to", percent: number) => {
+    if (page) edit((now) => changeShot(now, index, { page: { ...page, [end]: percent / 100 } }), `page-${end}-${shot.id}`);
+    desk.show(end === "from" ? 0 : 1);
   };
   return (
     <>
@@ -98,6 +109,19 @@ export function CameraPanel({ desk }: Props) {
         }))}
         hint={aimed ? undefined : t("The light frame is where the camera starts, the orange one where it stops.")}
       />
+      {scrolls ? (
+        <div className="group">
+          <Check label={t("Scroll through the picture")} checked={!!page} onChange={(on) => edit((now) => changeShot(now, index, { page: on ? wholePage : undefined }))} />
+          {page ? (
+            <>
+              <Slider label={t("Scroll from")} value={Math.round(page.from * 100)} min={0} max={100} step={1} unit="%" onChange={(value) => scroll("from", value)} />
+              <Slider label={t("Scroll to")} value={Math.round(page.to * 100)} min={0} max={100} step={1} unit="%" onChange={(value) => scroll("to", value)} />
+            </>
+          ) : (
+            <p className="hint">{t("The whole picture is shown at once. Scrolling makes it larger.")}</p>
+          )}
+        </div>
+      ) : null}
       {aimed ? (
         <>
           <div className="row">
@@ -226,7 +250,7 @@ export function ShotPanel({ desk }: Props) {
             {shot.picture ? t("Replace screenshot") : t("Add a screenshot")}
           </button>
           {shot.picture ? (
-            <button type="button" className="key" onClick={() => edit((one) => changeShot(one, index, { picture: null, place: "Over", camera: { move: "Static" } }))}>
+            <button type="button" className="key" onClick={() => edit((one) => changeShot(one, index, { picture: null, page: undefined, place: "Over", camera: { move: "Static" } }))}>
               <Type size={18} aria-hidden="true" />
               {t("Only the headline")}
             </button>

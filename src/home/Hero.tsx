@@ -24,7 +24,7 @@ const parts = [
   "The beats of your music are found and marked. One click puts every cut on a beat.",
   "Three styles, five places, and your words wrap to fit. Change this headline and watch the film.",
   "16:9, 1:1, 4:5 or 9:16. The words and the picture are set again for each of them.",
-  "Your files are read, edited and turned into a video by this browser. No account, no waiting in line.",
+  "Your files are read, edited and turned into a video by this browser. Nothing is uploaded, and there is no account.",
 ] as const;
 const partOf = (id: string): number => Math.max(0, ["drop", "aim", "beat", "write", "shape", "here"].indexOf(id.split("-")[0]));
 

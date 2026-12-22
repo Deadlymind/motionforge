@@ -22,7 +22,7 @@ export function Steps() {
   return (
     <ol className="cues">
       <Cue still={<Still shot="drop" change={drop} label={t("Video preview")} />} title="Bring your screenshots">
-        <p>Drop them on the editor, paste them or choose them. Each one becomes a shot after the one under the playhead. The first pictures take the place of the sample film.</p>
+        <p>Drop them on the editor, paste them or choose them. Each one becomes a shot after the one under the playhead. The first pictures take the place of the sample film. A picture of a whole web page scrolls behind its frame.</p>
       </Cue>
       <Cue still={<Still shot="write" label={t("Video preview")} />} title="Write what people should read">
         <p>Click the headline in the picture or on the timeline and type. Choose one of three styles and where it stands. If neighbouring shots have the same headline, it stays up while the pictures change.</p>

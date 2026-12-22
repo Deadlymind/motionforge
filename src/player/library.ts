@@ -3,17 +3,21 @@
 // themselves live here and, so that nothing is lost, in the storage of this
 // browser.
 import { MediaError } from "@/film/media-error";
+import { kindOf } from "@/film/page";
 import type { Still } from "@/film/paint";
 import type { Film } from "@/film/types";
 import { newId } from "@/film/types";
 import { readKey, removeKey, writeKey } from "@/kit";
 import { builtInTrack, openTrack, type Track } from "@/sound/tracks";
 
-export const largestPicture = 35 * 1024 * 1024;
-export const pictureTypes = /^image\/(png|jpeg|webp|avif|gif|bmp)$/;
+const largestPicture = 35 * 1024 * 1024;
+const pictureTypes = /^image\/(png|jpeg|webp|avif|gif|bmp)$/;
 /** Longest side of a picture for the finished video, and of the small copy that is always at hand. */
 const fullSide = 2880;
 const smallSide = 960;
+/** A long page may have more pixels than that, as far as every browser can draw them. */
+const mostPixels = 16e6;
+const longestSide = 16_000;
 /** Bytes of large pictures kept open at once. The rest are opened again when the film comes to them. */
 const room = 220 * 1024 * 1024;
 
@@ -27,10 +31,13 @@ const inUse = "motionforge-media";
 /** Some browsers have locks only on secure pages. */
 const locksHere = (): LockManager | undefined => navigator.locks;
 
-async function shrink(source: ImageBitmap, side: number): Promise<ImageBitmap> {
-  const scale = Math.min(1, side / Math.max(source.width, source.height));
+async function shrink(source: ImageBitmap, side: number, pixels: number): Promise<ImageBitmap> {
+  const { width, height } = source;
+  // Of a long page only a part is seen at once, so its width has to be sharp, whatever its length.
+  const seen = kindOf(source).long ? width : Math.max(width, height);
+  const scale = Math.min(1, side / seen, Math.sqrt(pixels / (width * height)), longestSide / Math.max(width, height));
   if (scale === 1) return createImageBitmap(source);
-  return createImageBitmap(source, { resizeWidth: Math.max(1, Math.round(source.width * scale)), resizeHeight: Math.max(1, Math.round(source.height * scale)), resizeQuality: "high" });
+  return createImageBitmap(source, { resizeWidth: Math.max(1, Math.round(width * scale)), resizeHeight: Math.max(1, Math.round(height * scale)), resizeQuality: "high" });
 }
 
 export const mediaOf = (film: Film): string[] => {
@@ -109,7 +116,7 @@ export class Library {
     item.opening ??= (async () => {
       try {
         const source = await createImageBitmap(item.file);
-        const full = await shrink(source, fullSide);
+        const full = await shrink(source, fullSide, mostPixels);
         source.close();
         item.full = full;
         this.#makeRoom(item);
@@ -150,7 +157,7 @@ export class Library {
     }
     try {
       const { width, height } = source;
-      this.#items.set(id, { id, kind: "image", file, width, height, small: await shrink(source, smallSide), used: ++this.#clock, stored });
+      this.#items.set(id, { id, kind: "image", file, width, height, small: await shrink(source, smallSide, smallSide ** 2), used: ++this.#clock, stored });
     } finally {
       source.close();
     }

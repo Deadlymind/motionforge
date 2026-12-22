@@ -107,10 +107,19 @@ function balance(paragraphs: readonly Piece[][], lines: string[], width: number,
   return best;
 }
 
-export function leadingOf(style: TextStyle, text: string): number {
+// What reaches below the line, and what stands higher than a capital. Set tightly, the two would run into each other.
+// Accents are looked at apart from their letters.
+const hanging = /[gjpqyQдцщруфЦЩД,;()]|\u0323|\u0326|\u0327|\u0328/u;
+const crowned = /\p{Lu}\p{M}|\p{M}{2}/u;
+const touch = (above: string, below: string): boolean => hanging.test(above.normalize("NFD")) || crowned.test(below.normalize("NFD"));
+
+/** From one baseline to the next, in units of the font size. A poster is set as tightly as its letters allow. */
+function leadingOf(style: TextStyle, lines: readonly string[]): number {
+  const text = lines.join(" ");
   if (tallScripts.test(text)) return 1.4;
-  if (style === "Poster") return joinedScripts.test(text) ? 1.1 : 0.88;
-  return joinedScripts.test(text) ? 1.25 : 1.12;
+  if (joinedScripts.test(text)) return style === "Poster" ? 1.1 : 1.25;
+  if (style !== "Poster") return 1.12;
+  return lines.some((line, index) => index > 0 && touch(lines[index - 1], line)) ? 1.02 : 0.92;
 }
 
 /** How far letters hang below the line, in units of the font size. */
@@ -122,9 +131,8 @@ export function fitText(text: string, style: TextStyle, room: Room, ruler: Ruler
     .map(piecesOf)
     .filter((pieces) => pieces.length);
   if (!paragraphs.length) return null;
-  const leading = leadingOf(style, text);
-  const tall = (count: number, size: number): number => (ruler.cap + (count - 1) * leading) * size;
-  const set = (lines: string[], size: number): Lines => ({ lines, size, leading: leading * size, cap: ruler.cap * size, width: widest(lines, ruler) * size, height: tall(lines.length, size) });
+  const tall = (lines: readonly string[], size: number): number => (ruler.cap + (lines.length - 1) * leadingOf(style, lines)) * size;
+  const set = (lines: string[], size: number): Lines => ({ lines, size, leading: leadingOf(style, lines) * size, cap: ruler.cap * size, width: widest(lines, ruler) * size, height: tall(lines, size) });
 
   // A headline often reads best on one line, even a little smaller.
   if (room.single && paragraphs.length === 1) {
@@ -138,13 +146,16 @@ export function fitText(text: string, style: TextStyle, room: Room, ruler: Ruler
   for (let size = room.size; size > room.small && size > most; size *= 0.96) {
     const width = room.width / size;
     const lines = fill(paragraphs, width, ruler, false);
-    if (lines.length > room.lines || tall(lines.length, size) > room.height || widest(lines, ruler) > width) continue;
+    if (lines.length > room.lines || tall(lines, size) > room.height || widest(lines, ruler) > width) continue;
     const worth = size * (1 - 0.07 * (lines.length - 1));
     if (worth <= most) continue;
     most = worth;
     best = { lines, size };
   }
-  if (best) return set(balance(paragraphs, best.lines, room.width / best.size, ruler), best.size);
+  if (best) {
+    const even = set(balance(paragraphs, best.lines, room.width / best.size, ruler), best.size);
+    return even.height <= room.height ? even : set(best.lines, best.size);
+  }
   return set(fill(paragraphs, room.width / room.small, ruler, true).slice(0, Math.max(1, room.lines + 2)), room.small);
 }
 

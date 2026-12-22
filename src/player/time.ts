@@ -20,5 +20,18 @@ export const clock = (time: number): string => `${digits({}).format(Math.floor(t
 
 export const decimal = (value: number, places = 2): string => digits({ maximumFractionDigits: places }).format(value);
 
+/** For a field that can be typed in: the visitor's own decimal sign, and the digits of every keyboard. */
+export const typed = (value: number, places: number): string => digits({ maximumFractionDigits: places, useGrouping: false, numberingSystem: "latn" }).format(value);
+
+/** What someone typed, in any of these ways: 2.5, 2,5, ٢٫٥. NaN when it is no number. */
+export function untyped(text: string): number {
+  const plain = text
+    .replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x660))
+    .replace(/[۰-۹]/g, (digit) => String(digit.charCodeAt(0) - 0x6f0))
+    .replace(/[,٫]/, ".")
+    .trim();
+  return plain ? Number(plain) : Number.NaN;
+}
+
 /** 2.5 s */
 export const seconds = (value: number): string => t("{seconds} s", { seconds: decimal(value) });

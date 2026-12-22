@@ -15,7 +15,7 @@ export type Rhythm = {
 };
 
 /** In place, for a power of two. */
-export function fft(real: Float32Array, imaginary: Float32Array): void {
+function fft(real: Float32Array, imaginary: Float32Array): void {
   const size = real.length;
   for (let index = 1, swap = 0; index < size; index += 1) {
     let bit = size >> 1;
@@ -54,7 +54,7 @@ const frame = 1024;
 const hop = 256;
 
 /** Averages neighbouring samples. Plain, but the ear of this program does not reach that high anyway. */
-export function thin(samples: Float32Array, rate: number): { samples: Float32Array; rate: number } {
+function thin(samples: Float32Array, rate: number): { samples: Float32Array; rate: number } {
   const step = Math.max(1, Math.round(rate / wantedRate));
   if (step === 1) return { samples, rate };
   const out = new Float32Array(Math.floor(samples.length / step));

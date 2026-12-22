@@ -8,7 +8,7 @@ const clickAt = 0.56;
 
 const smooth = (t: number): number => (t < 0.5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2);
 
-export type Hand = { at: Spot; /** Seconds since the click, negative before it. */ since: number };
+type Hand = { at: Spot; /** Seconds since the click, negative before it. */ since: number };
 
 /** Where the pointer is on the picture after this share of a camera move, 0 to 1, that takes so many seconds. */
 export function handAt(spot: Spot, share: number, seconds: number): Hand {

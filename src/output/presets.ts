@@ -95,7 +95,7 @@ export function codecFor(container: Container, width: number, height: number, ra
   return search;
 }
 
-export type SoundCodec = { name: "aac" | "opus"; config: AudioEncoderConfig };
+type SoundCodec = { name: "aac" | "opus"; config: AudioEncoderConfig };
 /** AAC plays everywhere. Some browsers can only make Opus, which not every player opens inside an MP4 file. */
 export async function soundCodecFor(container: Container): Promise<SoundCodec | null> {
   if (typeof AudioEncoder === "undefined" || typeof AudioData === "undefined") return null;

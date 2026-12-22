@@ -52,6 +52,12 @@ describe("splitting", () => {
     const again = splitAt(halves?.shots ?? [], 2.5);
     expect(again?.shots[2].camera.part?.[0]).toBeCloseTo(0.625);
   });
+  it("cuts the way of a page as well, and leaves other shots without one", () => {
+    const [shot] = shots(4);
+    const halves = splitAt([{ ...shot, page: { from: 0, to: 1 } }], 1)?.shots ?? [];
+    expect(halves.map(({ page }) => page?.part)).toEqual([[0, 0.25], [0.25, 1]]);
+    expect(splitAt([shot], 1)?.shots.some((half) => "page" in half)).toBe(false);
+  });
   it("refuses at the edges and when the film is full", () => {
     expect(splitAt(shots(2, 2), 2.05)).toBeNull();
     expect(splitAt(shots(2, 2), 0)).toBeNull();

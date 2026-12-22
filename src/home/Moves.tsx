@@ -1,8 +1,10 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { longSample } from "@/film/footage";
+import { wholePage } from "@/film/page";
 import { paintFilm, type Supplies } from "@/film/paint";
 import { lengthOf } from "@/film/schedule";
-import type { Camera, Film, Shot, Transition } from "@/film/types";
+import type { Camera, Film, Page, Shot, Transition } from "@/film/types";
 import { t } from "@/i18n";
 import { useLocale } from "@/use-locale";
 
@@ -10,7 +12,7 @@ type Move = { name: string; film: Film; from: number; to: number };
 
 const base: Pick<Shot, "name" | "text" | "style" | "place"> = { name: "", text: "", style: "Clean", place: "Over" };
 const filmOf = (shots: Shot[], backdrop: Film["look"]["backdrop"]): Film => ({ title: "", format: "16:9", sound: null, shots, look: { backdrop, frame: "Browser", energy: 100, transition: "Cut", blend: 0.8, brand: "" } });
-const camera = (name: string, sample: number, backdrop: Film["look"]["backdrop"], move: Camera): Move => ({ name, from: 0, to: 2.4, film: filmOf([{ ...base, id: name, picture: { sample }, camera: move, seconds: 2.4 }], backdrop) });
+const camera = (name: string, sample: number, backdrop: Film["look"]["backdrop"], move: Camera, page?: Page): Move => ({ name, from: 0, to: 2.4, film: filmOf([{ ...base, id: name, picture: { sample }, camera: move, page, seconds: 2.4 }], backdrop) });
 const change = (name: Transition, first: number, second: number, one: Film["look"]["backdrop"], two: Film["look"]["backdrop"]): Move => ({
   name,
   from: 0.75,
@@ -26,6 +28,7 @@ const change = (name: Transition, first: number, second: number, one: Film["look
 
 const cameras: Move[] = [
   camera("Aim", 2, "Rose", { move: "Aimed", from: { x: 0.5, y: 0.5, zoom: 1 }, to: { x: 0.3, y: 0.66, zoom: 2.4 }, pointer: true }),
+  camera("Scroll", longSample, "Rain", { move: "Static" }, wholePage),
   camera("Push in", 0, "Teal", { move: "Push in" }),
   camera("Pull back", 3, "Straw", { move: "Pull back" }),
   camera("Pan right", 1, "Tangerine", { move: "Pan right" }),

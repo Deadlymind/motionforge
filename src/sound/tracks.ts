@@ -8,8 +8,8 @@ import type { Answer, Ask, Order, Studied } from "./worker";
 
 export type Track = { buffer: AudioBuffer; peaks: Float32Array; rhythm: Rhythm };
 
-export const largestSound = 65 * 1024 * 1024;
-export const longestSound = 600;
+const largestSound = 65 * 1024 * 1024;
+const longestSound = 600;
 const rate = 44_100;
 
 let worker: Worker | undefined;

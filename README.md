@@ -9,6 +9,7 @@ MotionForge turns screenshots into a short film: headlines, camera moves, cuts o
 ## What it can do
 
 - **Aim the camera.** Click the spot of a screenshot that people should see. The camera travels there, both ends of its way can be dragged, and if you like a pointer goes to the spot and clicks it. Or take a ready-made move: push in, pull back, pan, drift.
+- **Scroll a whole page.** A screenshot of an entire website moves up behind its frame, from where to where you like. Click something on it, and the page stops there before the camera comes closer.
 - **Cut on the beat.** The beats of the music are found and marked. The ends of the clips jump to them, one click puts every cut on the nearest beat, and pressing C while the film plays ends the shot on the beat you hear.
 - **Words that fit.** Three styles and five places for the headline of each shot. It wraps instead of being squeezed, and it stays up while pictures change under it.
 - **Four shapes.** 16:9, 1:1, 4:5 and 9:16. Words and pictures are set again for each of them.

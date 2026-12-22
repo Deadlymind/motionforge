@@ -3,7 +3,7 @@
 // the shot under the playhead.
 import { Music } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { changeShot } from "@/film/edit";
+import { changeCamera } from "@/film/edit";
 import { explain } from "@/film/media-error";
 import { presented } from "@/film/sample";
 import { lengthOf } from "@/film/schedule";
@@ -141,7 +141,7 @@ export function Editor({ song }: { song: SongFacts }) {
         index={index}
         aiming={aiming === shot.id}
         onAiming={(on) => aimAt(on ? shot.id : null)}
-        onCamera={(camera, phase) => attempt(changeShot(film, index, { camera }), phase)}
+        onCamera={(camera, phase, at) => attempt(changeCamera(film, index, camera, at), phase)}
         onText={write}
         onPlayShot={desk.playShot}
       />

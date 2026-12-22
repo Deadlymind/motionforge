@@ -17,8 +17,6 @@
   --head: #c65300;
   --head-more: #a94600;
   --on-head: #ffffff;
-  --head-text: #9c3d00;
-  --good: #1f6b46;
   --bad: #b02318;
   /* What a clip holds. The same three meanings everywhere. */
   --teal: #4fa3a0;
@@ -56,8 +54,6 @@
   --head: #ff8a1f;
   --head-more: #ffa04a;
   --on-head: #1d1f23;
-  --head-text: #ffa04a;
-  --good: #7fd1a4;
   --bad: #ff9d92;
 }
 

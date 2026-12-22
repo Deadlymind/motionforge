@@ -2,6 +2,7 @@
 import { lookAt, pointAt } from "@/film/camera";
 import { type Layout, ratioOf } from "@/film/layout";
 import { layoutFor, type Supplies } from "@/film/paint";
+import { pageAt } from "@/film/page";
 import { cue } from "@/film/schedule";
 import type { Aim, Film, Spot } from "@/film/types";
 
@@ -21,6 +22,13 @@ export function partUnder(layout: Layout, pictured: boolean, look: Aim, at: Spot
   if (!pictured) return { part: null, spot: at };
   const spot = pointAt(layout, look, at);
   return { part: spot.x >= 0 && spot.x <= 1 && spot.y >= 0 && spot.y <= 1 ? "picture" : null, spot };
+}
+
+/** Where the page stands behind its window at a moment of the film. Undefined when the whole picture is seen. */
+export function pageNow(film: Film, time: number): number | undefined {
+  const { index, progress } = cue(film.shots, time);
+  const { page, camera } = film.shots[index];
+  return page && pageAt(page, camera, progress);
 }
 
 /** How the camera looks at the picture at a moment of the film. */

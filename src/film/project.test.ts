@@ -9,7 +9,7 @@ const picture = file("a picture", "one.png", "image/png");
 const music = file("some music", "beat.mp3", "audio/mpeg");
 const files: Record<string, File> = { p1: picture, s1: music };
 const own: Film = {
-  ...filmOf([shotOf({ id: "p1", name: "one.png", tall: false }, 0), { ...shotOf({ id: "p1", name: "one.png", tall: false }, 1), text: "Überschrift 🎞️", camera: { move: "Aimed", from: { x: 0.5, y: 0.5, zoom: 1 }, to: { x: 0.2, y: 0.7, zoom: 3 }, spot: { x: 0.12, y: 0.8 }, pointer: true, part: [0, 0.4] }, backdrop: "#12abcd", enter: "Wipe" }], false),
+  ...filmOf([{ ...shotOf({ id: "p1", name: "one.png", tall: false, long: true }, 0), page: { from: 0.1, to: 0.8, part: [0.25, 1] } }, { ...shotOf({ id: "p1", name: "one.png", tall: false, long: false }, 1), text: "Überschrift 🎞️", camera: { move: "Aimed", from: { x: 0.5, y: 0.5, zoom: 1 }, to: { x: 0.2, y: 0.7, zoom: 3 }, spot: { x: 0.12, y: 0.8 }, pointer: true, part: [0, 0.4] }, backdrop: "#12abcd", enter: "Wipe" }], false),
   title: "もの",
   sound: { media: "s1", name: "beat.mp3", volume: 55, start: 1.25, fade: false },
 };
@@ -63,6 +63,7 @@ describe("project files", () => {
       pack(changeShot(sampleFilm(false), 0, { seconds: Number.NaN }), () => undefined),
       pack(changeShot(sampleFilm(false), 0, { picture: { sample: 7 } }), () => undefined),
       pack(changeShot(sampleFilm(false), 0, { text: "x".repeat(91) }), () => undefined),
+      pack(changeShot(sampleFilm(false), 0, { page: { from: 0, to: 1.5 } }), () => undefined),
     ];
     for (const blob of bad) await expect(unpack(blob)).rejects.toThrow("damaged");
   });

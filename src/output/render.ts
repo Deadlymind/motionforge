@@ -30,7 +30,7 @@ export type Rendered = { blob: Blob; width: number; height: number; sound: "aac"
 const channel = typeof MessageChannel === "undefined" ? null : new MessageChannel();
 const waiting: (() => void)[] = [];
 if (channel) channel.port1.onmessage = () => waiting.shift()?.();
-export const breathe = (): Promise<void> =>
+const breathe = (): Promise<void> =>
   new Promise((resolve) => {
     if (!channel) {
       setTimeout(resolve, 0);

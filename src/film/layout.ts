@@ -1,5 +1,6 @@
 // Where the headline and the picture stand in a shot. All sizes are in units of
 // a frame whose short side is 720, whatever the size of the video or preview.
+import { windowIn } from "./page";
 import { depthOf, fitText, type Lines, type Room, type Ruler } from "./text";
 import type { Format, Frame, TextPlace, TextStyle } from "./types";
 
@@ -8,8 +9,10 @@ export type Layout = {
   width: number;
   height: number;
   text: (Lines & { box: Box; align: "start" | "center" }) | null;
-  /** The picture at rest, without the bar or bezel around it. Empty on a title card. */
+  /** The picture at rest, without the bar or bezel around it, or the window through which a long one is seen. Empty on a title card. */
   picture: Box;
+  /** Height of the whole picture. A long one goes on below its window. */
+  page: number;
   /** Height of the browser bar, or thickness of the phone. */
   rim: number;
   /** The same at the sides and below. Only a phone has something there. */
@@ -48,6 +51,8 @@ export type Content = {
   place: TextPlace;
   /** Width by height of the picture, or null for a title card. */
   picture: number | null;
+  /** See it through a window, if it is longer than that. */
+  window?: boolean;
   frame: Frame;
 };
 
@@ -58,7 +63,7 @@ function loudness(style: TextStyle, text: string): number {
   return letters <= 2 ? 2.6 : letters <= 4 ? 1.5 : 1;
 }
 
-export function layoutOf(ratio: number, { text, style, place: wanted, picture, frame }: Content, ruler: Ruler): Layout {
+export function layoutOf(ratio: number, { text, style, place: wanted, picture, window = false, frame }: Content, ruler: Ruler): Layout {
   const { width, height } = frameSize(ratio);
   const pad = 44;
   const gap = 40;
@@ -74,25 +79,25 @@ export function layoutOf(ratio: number, { text, style, place: wanted, picture, f
   if (picture === null) {
     const side = place === "Left" || place === "Right";
     const lines = fit({ width: (width - 2 * pad) * (side ? 0.8 : 1) - (label ? 60 : 0), height: height - 2.4 * pad, size: sizes.card * (tall ? 0.94 : 1) * loudness(style, text), lines: tall ? 7 : 5 });
-    if (!lines) return { width, height, text: null, picture: none, rim: 0, side: 0, stage: whole };
+    if (!lines) return { width, height, text: null, picture: none, page: 0, rim: 0, side: 0, stage: whole };
     const x = place === "Left" ? pad * 1.3 : place === "Right" ? width - pad * 1.3 - lines.width : (width - lines.width) / 2;
     const y = place === "Above" ? pad * 1.6 : place === "Below" ? height - pad * 1.6 - lines.height : (height - lines.height) / 2;
-    return { width, height, text: { ...lines, box: { x, y, width: lines.width, height: lines.height }, align: side ? "start" : "center" }, picture: none, rim: 0, side: 0, stage: whole };
+    return { width, height, text: { ...lines, box: { x, y, width: lines.width, height: lines.height }, align: side ? "start" : "center" }, picture: none, page: 0, rim: 0, side: 0, stage: whole };
   }
 
   /** The largest picture for this room, with its rim, in the middle of it. */
-  const hang = (room: Box): Pick<Layout, "picture" | "rim" | "side"> => {
+  const hang = (room: Box, shape = window ? Math.max(picture, windowIn(room, frame)) : picture): Pick<Layout, "picture" | "page" | "rim" | "side"> => {
     const bar = frame === "Browser" ? 0.034 : 0;
     const bezel = frame === "Phone" ? 0.034 : 0;
     // The rim is a share of the longer side of the picture: a bar on top, or a bezel all around.
-    const long = Math.max(1, 1 / picture);
+    const long = Math.max(1, 1 / shape);
     const across = 1 + 2 * bezel * long;
-    const down = 1 / picture + (bar + 2 * bezel) * long;
+    const down = 1 / shape + (bar + 2 * bezel) * long;
     const scale = Math.max(1, Math.min(room.width / across, room.height / down));
     const rim = (bar + bezel) * long * scale;
-    const inner = { width: scale, height: scale / picture };
+    const inner = { width: scale, height: scale / shape };
     const outer = scale * down;
-    return { picture: { x: room.x + (room.width - inner.width) / 2, y: room.y + (room.height - outer) / 2 + rim, ...inner }, rim, side: bezel * long * scale };
+    return { picture: { x: room.x + (room.width - inner.width) / 2, y: room.y + (room.height - outer) / 2 + rim, ...inner }, page: scale / picture, rim, side: bezel * long * scale };
   };
 
   if (place === "Over" || !text.trim()) {
@@ -128,7 +133,7 @@ export function layoutOf(ratio: number, { text, style, place: wanted, picture, f
   // Words and picture stand together in the middle of the frame.
   const block = words + apart + tried.picture.height + tried.rim + tried.side;
   const top = Math.max(pad, (height - block) * 0.47);
-  const hung = hang({ x: pad, y: above ? top + words + apart : top, width: width - 2 * pad, height: block - words - apart });
+  const hung = hang({ x: pad, y: above ? top + words + apart : top, width: width - 2 * pad, height: block - words - apart }, tried.picture.width / tried.picture.height);
   const line = above ? top + words + depth + gap * 0.4 : top + block - words - gap * 0.5;
   const stage: Box = above ? { x: 0, y: line, width, height: height - line } : { x: 0, y: 0, width, height: line };
   if (!lines) return { width, height, text: null, ...hung, stage };

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { aimAt, asAimed, centre, closest, ease, frameOf, intrusion, keepOn, lookAt, pointAt, rest, splitCamera } from "./camera";
+import { aimAt, asAimed, centre, closest, ease, frameOf, intrusion, keepOn, lookAt, pointAt, rest } from "./camera";
 import { type Content, layoutOf, placeIn, ratioOf } from "./layout";
+import { splitPath } from "./page";
 import type { Ruler } from "./text";
 import { type Camera, formats, moves, textPlaces, textStyles } from "./types";
 
@@ -53,7 +54,7 @@ describe("camera moves", () => {
   });
   it("carry on where they were after a split", () => {
     for (const one of [camera, { move: "Drift" }, { move: "Pan right" }] as Camera[]) {
-      const [first, second] = splitCamera(one, 0.35);
+      const [first, second] = splitPath(one, 0.35);
       for (const share of [0, 0.5, 1]) {
         expect(lookAt(first, 60, share)).toEqual(lookAt(one, 60, 0.35 * share));
         const late = lookAt(second, 60, share);

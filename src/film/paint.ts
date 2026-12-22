@@ -2,15 +2,17 @@
 // video all come through here, so what you see is what you get.
 import { type Colours, coloursOf, type Context, luminance, paintBackdrop, readHex } from "./backdrop";
 import { centre, intrusion, type Look as CameraLook, lookAt, seenAt, spotOf } from "./camera";
-import { footageSize, paintFootage, type Words } from "./footage";
+import { footageSize, footageSizeOf, paintFootage, type Words } from "./footage";
 import { frameSize, type Layout, layoutOf, plateAir } from "./layout";
 import { forgetWidths, rulerFor, setAt, setFont, type Typefaces } from "./lettering";
+import { pageAt } from "./page";
 import { handAt, paintHand } from "./pointer";
 import { cue, startsOf } from "./schedule";
 import { directionOf } from "./text";
 import { type Backdrop, clamp, type Film, type Frame, mix, type Shot, type TextStyle } from "./types";
 
-export type Still = { image: CanvasImageSource; width: number; height: number };
+/** A picture ready to draw. Its size is that of the file, the image may be a smaller copy. */
+export type Still = { image: ImageBitmap; width: number; height: number };
 /** What the painter needs besides the film itself. */
 export type Supplies = {
   faces: Typefaces;
@@ -30,18 +32,19 @@ export function forgetLayouts(): void {
 
 function sizeOf(shot: Shot, supplies: Supplies): { width: number; height: number } | null {
   if (!shot.picture) return null;
-  if ("sample" in shot.picture) return footageSize;
+  if ("sample" in shot.picture) return footageSizeOf(shot.picture.sample);
   return supplies.picture(shot.picture.media) ?? footageSize;
 }
 
 export function layoutFor(c: Context, film: Film, shot: Shot, ratio: number, supplies: Supplies): Layout {
   const size = sizeOf(shot, supplies);
-  const picture = size ? clamp(size.width / size.height, 0.1, 10) : null;
+  // A page may be of any length, but a whole picture has to stay visible.
+  const picture = size ? clamp(size.width / size.height, shot.page ? 0.005 : 0.1, 10) : null;
   const text = shot.text.trim();
-  const key = [ratio.toFixed(4), shot.style, shot.place, picture?.toFixed(4), film.look.frame, text].join("|");
+  const key = [ratio.toFixed(4), shot.style, shot.place, picture?.toFixed(4), film.look.frame, shot.page ? "window" : "", text].join("|");
   const known = layouts.get(key);
   if (known) return known;
-  const layout = layoutOf(ratio, { text, style: shot.style, place: shot.place, picture, frame: film.look.frame }, rulerFor(c, shot.style, text, supplies.faces));
+  const layout = layoutOf(ratio, { text, style: shot.style, place: shot.place, picture, window: !!shot.page, frame: film.look.frame }, rulerFor(c, shot.style, text, supplies.faces));
   if (layouts.size > 400) layouts.clear();
   layouts.set(key, layout);
   return layout;
@@ -110,7 +113,8 @@ function mount(c: Context, width: number, height: number, rim: number, frame: Fr
   }
 }
 
-function paintPicture(c: Context, layout: Layout, look: CameraLook, shot: Shot, film: Film, colours: Colours, supplies: Supplies): void {
+/** `scrolled` is where a page stands behind its window, 0 to 1. */
+function paintPicture(c: Context, layout: Layout, look: CameraLook, scrolled: number, shot: Shot, film: Film, colours: Colours, supplies: Supplies): void {
   const { picture, stage, rim } = layout;
   const middle = centre(layout, look.zoom);
   c.save();
@@ -129,15 +133,20 @@ function paintPicture(c: Context, layout: Layout, look: CameraLook, shot: Shot, 
   c.clip();
   const media = shot.picture && "media" in shot.picture ? shot.picture.media : null;
   if (media === null) {
+    const up = (layout.page - picture.height) * scrolled;
+    c.translate(0, -up);
     const scale = picture.width / footageSize.width;
     c.scale(scale, scale);
-    paintFootage(c, shot.picture && "sample" in shot.picture ? shot.picture.sample : 0, supplies.words, supplies.faces);
+    paintFootage(c, shot.picture && "sample" in shot.picture ? shot.picture.sample : 0, supplies.words, supplies.faces, [up / scale, (up + picture.height) / scale]);
   } else {
     const still = supplies.picture(media);
     if (still) {
+      const { image } = still;
+      // Of a page only the part behind the window.
+      const seen = picture.height / layout.page;
       c.imageSmoothingEnabled = true;
       c.imageSmoothingQuality = "high";
-      c.drawImage(still.image, 0, 0, picture.width, picture.height);
+      c.drawImage(image, 0, image.height * (1 - seen) * scrolled, image.width, image.height * seen, 0, 0, picture.width, picture.height);
     } else {
       c.fillStyle = "#8b9095";
       c.fillRect(0, 0, picture.width, picture.height);
@@ -263,7 +272,8 @@ function paintShot(c: Context, ratio: number, film: Film, index: number, elapsed
   paintBackdrop(c, frame.width, frame.height, backdrop, progress, elapsed);
   if (shot.picture) {
     const look = flat ? { x: 0.5, y: 0.5, zoom: 1, turn: 0 } : lookAt(shot.camera, film.look.energy, progress, layout);
-    paintPicture(c, layout, look, shot, film, colours, supplies);
+    // Whoever points at the picture points at the page as it is when the camera arrives.
+    paintPicture(c, layout, look, shot.page ? pageAt(shot.page, shot.camera, flat ? 1 : progress) : 0, shot, film, colours, supplies);
     if (!flat) paintPointer(c, layout, look, shot, film.look.frame, colours, progress);
   }
   paintText(c, layout, shot.style, shot.picture !== null && shot.place === "Over", colours, supplies.faces, flat ? 60 : headlineTime(film, index, elapsed));
@@ -282,7 +292,7 @@ function layerFor(c: Context, width: number, height: number): CanvasRenderingCon
 }
 
 /** The transition into the shot at this moment, and how far along it is. */
-export function entering(film: Film, index: number, elapsed: number): { enter: "Cut" | "Dissolve" | "Slide" | "Wipe"; amount: number } {
+function entering(film: Film, index: number, elapsed: number): { enter: "Cut" | "Dissolve" | "Slide" | "Wipe"; amount: number } {
   const shot = film.shots[index];
   const enter = index ? (shot.enter ?? film.look.transition) : "Cut";
   const amount = enter === "Cut" ? 1 : clamp(elapsed / Math.min(film.look.blend, shot.seconds / 2));

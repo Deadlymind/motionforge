@@ -37,8 +37,9 @@ export function Inspector({ desk, tab, onTab, onClose, headline, only, setOnly }
       className="inspector"
       aria-label={t("What can be changed")}
       onKeyDown={(event) => {
-        // Arrow keys belong to the sliders and choices in here.
-        if (/^(Arrow|Home|End|Page)/.test(event.key)) event.stopPropagation();
+        // These keys belong to the sliders and choices in here, not to the film.
+        const ticks = event.key === " " && event.target instanceof HTMLInputElement && event.target.type !== "range";
+        if (ticks || /^(Arrow|Home|End|Page|Delete|Backspace)/.test(event.key)) event.stopPropagation();
         if (event.key === "Escape") {
           onClose();
           document.getElementById(`tab-${tab}`)?.focus();

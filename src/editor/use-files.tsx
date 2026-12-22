@@ -4,6 +4,7 @@
 import { type ReactNode, useRef } from "react";
 import { changeShot, filmOf, type Found, insertShots, shotOf } from "@/film/edit";
 import { explain } from "@/film/media-error";
+import { kindOf, wholePage } from "@/film/page";
 import { pack, projectEnding, unpack } from "@/film/project";
 import { isSample } from "@/film/sample";
 import { mostShots } from "@/film/schedule";
@@ -56,9 +57,9 @@ export function useFiles({ library, film, shown, index, opened, attempt, goTo, u
       try {
         const id = await library.addPicture(file);
         const size = library.small(id);
-        const standing = !!size && size.height > size.width * 1.25;
-        if (standing) tall += 1;
-        good.push({ id, name: file.name, tall: standing });
+        const kind = size ? kindOf(size) : { tall: false, long: false };
+        if (kind.tall) tall += 1;
+        good.push({ id, name: file.name, ...kind });
       } catch (error) {
         bad.push({ name: file.name, why: explain(error, "This picture is damaged, or this browser cannot read it.") });
       }
@@ -118,23 +119,24 @@ export function useFiles({ library, film, shown, index, opened, attempt, goTo, u
     const { good, tall } = await read(images);
     if (!good.length && !sound) return;
     const { film: now, index: at } = latest.current;
+    let refused = Math.max(0, images.length - mostShots);
     if (good.length && isSample(now)) {
       // The sample is there to try things out. The first own pictures begin a film of one's own.
       const own = filmOf(good.map(shotOf), tall, sound ?? now.sound);
       attempt(own, "done");
       goTo(0, own);
       toast.success(plural(good.length, "Your film has {count} shot.", "Your film has {count} shots."), { id: "added", description: t("The sample film made room for it."), action: back() });
-      return;
+    } else {
+      const { film: next, left } = insertShots(
+        now,
+        at,
+        good.map((one, order) => shotOf(one, order + at)),
+      );
+      const whole = sound ? { ...next, sound } : next;
+      attempt(whole, "done");
+      if (good.length) goTo(at + 1, whole);
+      refused += left;
     }
-    const { film: next, left } = insertShots(
-      now,
-      at,
-      good.map((one, order) => shotOf(one, order + at)),
-    );
-    const whole = sound ? { ...next, sound } : next;
-    attempt(whole, "done");
-    if (good.length) goTo(at + 1, whole);
-    const refused = left + Math.max(0, images.length - mostShots);
     if (refused) toast.error(plural(refused, "{count} picture did not fit.", "{count} pictures did not fit."), { description: t("A film holds up to {count} shots.", { count: mostShots }) });
   };
 
@@ -144,7 +146,8 @@ export function useFiles({ library, film, shown, index, opened, attempt, goTo, u
     const { film: now, index: at } = latest.current;
     // A title card that gets a picture moves its words out of the way.
     const room = now.shots[at].picture ? {} : ({ place: "Above", camera: { move: "Push in" } } as const);
-    attempt(changeShot(now, at, { picture: { media: good[0].id }, name: good[0].name, ...room }), "done");
+    const [{ id, name, long }] = good;
+    attempt(changeShot(now, at, { picture: { media: id }, name, page: long ? wholePage : undefined, ...room }), "done");
   };
 
   const saveProject = () => {

@@ -12,7 +12,7 @@ export type Aim = Spot & { zoom: number };
 export const moves = ["Push in", "Pull back", "Pan right", "Pan left", "Drift", "Static"] as const;
 export type Move = (typeof moves)[number];
 /** After a split both halves travel the same path, each its own part of it. */
-type Part = { part?: readonly [number, number] };
+export type Part = { part?: readonly [number, number] };
 export type Aimed = {
   move: "Aimed";
   from: Aim;
@@ -23,6 +23,12 @@ export type Aimed = {
   pointer?: true | undefined;
 } & Part;
 export type Camera = ({ move: Move } & Part) | Aimed;
+
+/**
+ * For a picture that is longer than a screen, such as the whole of a website. It is seen through a window, and the page
+ * moves up behind it. 0 is the top of the page, 1 its end.
+ */
+export type Page = { from: number; to: number } & Part;
 
 export const textStyles = ["Clean", "Poster", "Label"] as const;
 export type TextStyle = (typeof textStyles)[number];
@@ -54,6 +60,8 @@ export type Shot = {
   style: TextStyle;
   place: TextPlace;
   camera: Camera;
+  /** Without it, the whole picture is seen at once. */
+  page?: Page;
   seconds: number;
   /** How this shot takes over from the one before. Without it, the film's own transition. */
   enter?: Transition;
