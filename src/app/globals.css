@@ -345,4 +345,7 @@
   html:not([lang="en"]) .site-hero h1 {
     font-size: 32px;
   }
+  html[lang="nl"] .site-hero h1 {
+    font-size: 30px;
+  }
 }
