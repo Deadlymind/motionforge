@@ -29,6 +29,15 @@ export function ratioOf(format: Format): number {
   return x / y;
 }
 
+/**
+ * The shape of a frame of this many pixels. A preview has whole pixels, so it can only come close to the shape of its
+ * film. The words must not break into other lines for that: the finished video has the exact shape.
+ */
+export function shapeOf(format: Format, width: number, height: number): number {
+  const exact = ratioOf(format);
+  return Math.abs(width - height * exact) <= 2 || Math.abs(height - width / exact) <= 2 ? exact : width / height;
+}
+
 /** Beside the picture there has to be room for a column of text. In a square or tall frame the text goes above or below it. */
 export function placeIn(place: TextPlace, ratio: number): TextPlace {
   if (ratio >= 1.2) return place;

@@ -1,16 +1,19 @@
 // Finds the beat of a piece of music: where sounds begin, how fast they come
-// back, and the steady row of beats that passes through most of them.
+// back, and the row of beats that passes through most of them.
 //
-// Onsets: rise in energy per frequency band (spectral flux). Tempo:
-// autocorrelation of the onsets. Beats: the best path through the onsets that
-// keeps the tempo, found with dynamic programming (after Daniel Ellis, 2007).
+// Onsets: rise in energy per frequency band (spectral flux). Pace:
+// autocorrelation of the onsets around every second, so that a song may change
+// its speed. Beats: the best path through the onsets that keeps to that pace,
+// found with dynamic programming (after Daniel Ellis, 2007).
 
 export type Rhythm = {
-  /** Beats per minute, or null when the track has no steady beat. */
+  /** Beats per minute for most of the track, or null when it has no beat. */
   tempo: number | null;
+  /** The slowest and the fastest stretch, when the speed changes on the way. */
+  range?: readonly [number, number];
   /** Seconds from the start of the track. */
   beats: number[];
-  /** The clearest beginnings of a sound, for tracks without a steady beat. */
+  /** The clearest beginnings of a sound, for tracks without a beat. */
   onsets: number[];
 };
 
@@ -117,54 +120,108 @@ function level(strength: Float32Array, rate: number): Float32Array {
   return out;
 }
 
-/** The time between beats, in frames, and how clearly it stands out (0 to 1). */
-function paceOf(strength: Float32Array, frames: number): { period: number; clear: number } {
-  const longest = Math.min(strength.length - 1, Math.ceil((60 / 40) * frames));
+const slowest = 56;
+const fastest = 208;
+/** Steps of 1.4 percent from the slowest to the fastest pace. */
+const paces = Array.from({ length: 96 }, (_, index) => slowest * (fastest / slowest) ** (index / 95));
+
+/**
+ * The time between beats, in frames, for every second of the track, and how
+ * clearly it stands out (0 to 1). Each second is judged by the eight around it.
+ * The pace may change on the way, but only for a good reason.
+ */
+function pacesOf(strength: Float32Array, frames: number): { periods: Float32Array; clear: number } {
+  const span = Math.min(strength.length, Math.round(8 * frames));
+  const longest = Math.min(span - 1, Math.ceil((60 / 40) * frames) + 1);
+  const seconds = Math.max(1, Math.ceil(strength.length / frames));
+  const scores: Float32Array[] = [];
+  const clearness: Float32Array[] = [];
+  const weights: number[] = [];
   const match = new Float32Array(longest + 2);
-  // Ten minutes would take long; the middle two minutes know the tempo just as well.
-  const span = Math.min(strength.length, Math.round(120 * frames));
-  const start = Math.floor((strength.length - span) / 2);
-  // Measured from the average, so that a noise without any pattern scores about nothing.
-  let average = 0;
-  for (let index = start; index < start + span; index += 1) average += strength[index] / span;
-  for (let lag = 0; lag <= longest; lag += 1) {
-    let sum = 0;
-    for (let index = start; index < start + span - lag; index += 1) sum += (strength[index] - average) * (strength[index + lag] - average);
-    match[lag] = Math.max(0, sum / Math.max(1, span - lag));
-  }
-  const read = (lag: number): number => {
-    const low = Math.floor(lag);
-    return low + 1 > longest ? 0 : match[low] + (match[low + 1] - match[low]) * (lag - low);
-  };
-  let best = 0;
-  let period = 0;
-  for (let tempo = 56; tempo <= 208; tempo += 0.25) {
-    const lag = (60 / tempo) * frames;
-    if (lag * 2 > longest * 1.4) continue;
-    // Most music sits near 120, and a true beat also shows at twice its length.
-    const taste = Math.exp(-0.5 * (Math.log2(tempo / 120) / 0.75) ** 2);
-    const score = (read(lag) + 0.5 * read(lag * 2) + 0.25 * read(lag / 2)) * taste;
-    if (score > best) {
-      best = score;
-      period = lag;
+  for (let second = 0; second < seconds; second += 1) {
+    const start = Math.max(0, Math.min(strength.length - span, Math.round((second + 0.5) * frames - span / 2)));
+    // Measured from the average, so that a noise without any pattern scores about nothing.
+    let average = 0;
+    for (let index = start; index < start + span; index += 1) average += strength[index] / span;
+    for (let lag = 0; lag <= longest; lag += 1) {
+      let sum = 0;
+      for (let index = start; index < start + span - lag; index += 1) sum += (strength[index] - average) * (strength[index + lag] - average);
+      match[lag] = Math.max(0, sum / Math.max(1, span - lag));
     }
+    const whole = match[0] || 1;
+    const read = (lag: number): number => {
+      const low = Math.floor(lag);
+      return low + 1 > longest ? 0 : (match[low] + (match[low + 1] - match[low]) * (lag - low)) / whole;
+    };
+    // Most music sits near 120, and a true beat also shows at twice its length.
+    scores.push(
+      Float32Array.from(paces, (tempo) => {
+        const lag = (60 / tempo) * frames;
+        return (read(lag) + 0.5 * read(lag * 2) + 0.25 * read(lag / 2)) * Math.exp(-0.5 * (Math.log2(tempo / 120) / 0.75) ** 2);
+      }),
+    );
+    clearness.push(Float32Array.from(paces, (tempo) => read((60 / tempo) * frames)));
+    weights.push(Math.sqrt(match[0]));
   }
-  return { period, clear: match[0] > 0 && period ? Math.min(1, read(period) / match[0]) : 0 };
+  const best = (list: Float32Array): number => list.reduce((top, value, index) => (value > list[top] ? index : top), 0);
+  // The best way through all of them. A small change of pace costs a little, every larger one the same.
+  let total = Float32Array.from(scores[0]);
+  const links: Int16Array[] = [];
+  for (let second = 1; second < seconds; second += 1) {
+    const next = new Float32Array(paces.length);
+    const link = new Int16Array(paces.length);
+    const top = best(total);
+    for (let index = 0; index < paces.length; index += 1) {
+      let most = total[top] - 1.2;
+      let from = top;
+      for (let other = Math.max(0, index - 3); other <= Math.min(paces.length - 1, index + 3); other += 1) {
+        const score = total[other] - 0.03 * Math.abs(other - index);
+        if (score > most) {
+          most = score;
+          from = other;
+        }
+      }
+      next[index] = most + scores[second][index];
+      link[index] = from;
+    }
+    links.push(link);
+    total = next;
+  }
+  const periods = new Float32Array(seconds);
+  let clear = 0;
+  let weight = 0;
+  let at = best(total);
+  for (let second = seconds - 1; second >= 0; second -= 1) {
+    periods[second] = (60 / paces[at]) * frames;
+    // Silence knows nothing about the pace.
+    clear += clearness[second][at] * weights[second];
+    weight += weights[second];
+    if (second) at = links[second - 1][at];
+  }
+  return { periods, clear: weight ? clear / weight : 0 };
 }
 
-/** The row of frames, about `period` apart, that collects the most onset strength. */
-function follow(strength: Float32Array, period: number): number[] {
+/** The row of frames that collects the most onset strength, each about one period after the one before. */
+function follow(strength: Float32Array, periods: Float32Array, frames: number): number[] {
   const count = strength.length;
   const total = new Float32Array(count);
   const link = new Int32Array(count).fill(-1);
-  const near = Math.max(1, Math.round(period / 2));
-  const far = Math.round(period * 2);
-  // A step that is off by a tenth costs little, one that is off by a third is out of the question.
-  const cost = Float32Array.from({ length: far + 1 }, (_, step) => (step ? -80 * Math.log(step / period) ** 2 : 0));
+  const paceAt = (at: number): number => Math.log(periods[Math.max(0, Math.min(periods.length - 1, Math.floor(at / frames)))]);
+  const pace = Float32Array.from(strength, (_, at) => paceAt(at));
+  const before = Float32Array.from(strength, (_, at) => paceAt(at - frames));
+  const after = Float32Array.from(strength, (_, at) => paceAt(at + frames));
+  const steps = Float32Array.from({ length: Math.round(Math.max(...periods) * 2) + 1 }, (_, step) => Math.log(Math.max(1, step)));
   for (let at = 0; at < count; at += 1) {
+    const period = Math.exp(pace[at]);
+    const near = Math.max(1, Math.round(period / 2));
+    const far = Math.min(at, Math.round(period * 2));
     let best = 0;
-    for (let step = near; step <= far && at - step >= 0; step += 1) {
-      const score = total[at - step] + cost[step];
+    for (let step = near; step <= far; step += 1) {
+      // A step that is off by a tenth costs little, one that is off by a third is out of the question. The moment at
+      // which the pace changes is only known to about a second, so the one before and the one after count as well.
+      const long = steps[step];
+      const off = Math.min(Math.abs(long - pace[at]), Math.abs(long - after[at]), Math.abs(long - pace[at - step]), Math.abs(long - before[at - step]));
+      const score = total[at - step] - 80 * off * off;
       if (score > best) {
         best = score;
         link[at] = at - step;
@@ -172,11 +229,19 @@ function follow(strength: Float32Array, period: number): number[] {
     }
     total[at] = strength[at] + best;
   }
-  let end = Math.max(0, count - Math.round(period * 1.2));
+  let end = Math.max(0, count - Math.round(Math.exp(pace[count - 1]) * 1.2));
   for (let at = end; at < count; at += 1) if (total[at] > total[end]) end = at;
   const row: number[] = [];
   for (let at = end; at >= 0; at = link[at]) row.push(at);
   return row.reverse();
+}
+
+/** Beats per minute in the slowest and the fastest stretch of eight beats, leaving out the odd one. */
+function rangeOf(steps: readonly number[]): [number, number] {
+  const middles = steps.map((_, index) => [...steps.slice(Math.max(0, Math.min(index - 4, steps.length - 8)), Math.max(8, index + 4))].sort((a, b) => a - b)).map((some) => some[some.length >> 1]);
+  middles.sort((a, b) => b - a);
+  const odd = Math.floor(middles.length * 0.06);
+  return [60 / middles[odd], 60 / middles[middles.length - 1 - odd]];
 }
 
 function peaksOf(strength: Float32Array, frames: number): number[] {
@@ -201,7 +266,8 @@ export function findRhythm(input: Float32Array, inputRate: number): Rhythm {
   // Silence in front, so that a sound on the very first sample counts as a beginning too.
   const padded = new Float32Array(samples.length + 2 * frame);
   padded.set(samples, frame);
-  const strength = level(strengthOf(padded, rate), rate);
+  const rises = strengthOf(padded, rate);
+  const strength = level(rises, rate);
   const length = samples.length / rate;
   const timeOf = (at: number): number => {
     // Between frames: where a curve through the three values around the peak is highest.
@@ -214,17 +280,20 @@ export function findRhythm(input: Float32Array, inputRate: number): Rhythm {
     .map(timeOf)
     .filter((time) => time < length);
   if (length < 2.5) return { tempo: null, beats: [], onsets };
-  const { period, clear } = paceOf(strength, frames);
-  if (!period || clear < 0.15) return { tempo: null, beats: [], onsets };
-  const row = follow(strength, period);
+  const none: Rhythm = { tempo: null, beats: [], onsets };
+  const { periods, clear } = pacesOf(strength, frames);
+  if (clear < 0.15) return none;
+  const row = follow(strength, periods, frames);
+  // A hum and a soft chord come and go evenly as well, but nothing begins there: neither much of it, nor clearly more than in between.
+  const mean = (list: Float32Array): number => row.reduce((sum, at) => sum + Math.max(list[at - 1] ?? 0, list[at], list[at + 1] ?? 0), 0) / row.length;
+  if (mean(rises) < 0.2 && mean(strength) < 3.2) return none;
   const beats = row.map(timeOf).filter((time, index, all) => time < length && (!index || time > all[index - 1]));
-  if (beats.length < 4) return { tempo: null, beats: [], onsets };
+  if (beats.length < 4) return none;
   // The beats themselves know the tempo better than the first estimate did.
   const steps = beats.slice(1).map((time, index) => time - beats[index]);
   const middle = [...steps].sort((a, b) => a - b)[steps.length >> 1];
-  const steady = steps.filter((step) => Math.abs(step - middle) < middle * 0.12).length / steps.length;
-  if (steady < 0.6) return { tempo: null, beats: [], onsets };
   const kept = steps.filter((step) => Math.abs(step - middle) < middle * 0.12);
-  const tempo = 60 / (kept.reduce((sum, step) => sum + step, 0) / kept.length);
-  return { tempo: Math.round(tempo * 10) / 10, beats, onsets };
+  const tempo = Math.round((600 * kept.length) / kept.reduce((sum, step) => sum + step, 0)) / 10;
+  const [slow, fast] = rangeOf(steps);
+  return { tempo, ...(fast > slow * 1.08 ? { range: [Math.round(slow), Math.round(fast)] } : {}), beats, onsets };
 }

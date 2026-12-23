@@ -121,6 +121,15 @@
 [dir="rtl"] .drawer nav a[aria-current] {
   box-shadow: inset -6px 0 0 var(--ink);
 }
+/* It is no page, so it does not look like one. */
+.drawer nav .ld-design-row {
+  display: flex;
+  gap: 13px;
+  font-family: var(--text);
+  font-size: 18px;
+  font-weight: 550;
+  line-height: 1.25;
+}
 
 .end {
   display: flex;
@@ -155,6 +164,10 @@
   }
   .top .top-menu {
     display: inline-grid;
+  }
+  /* It stands in the menu. */
+  .top .ld-design {
+    display: none;
   }
   .top-tools {
     gap: 0;

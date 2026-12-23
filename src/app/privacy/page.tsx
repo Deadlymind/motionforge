@@ -1,3 +1,4 @@
+import { DesignNote } from "@/design/DesignSwitch";
 import { Heading } from "../Heading";
 import { pageMetadata } from "../product";
 import { ClearWork } from "./ClearWork";
@@ -24,7 +25,8 @@ export default function Page() {
         </section>
         <section>
           <h2>What the website sees</h2>
-          <p>Like every website, this one receives a request when you open a page. The app sets no cookies, has no analytics and loads nothing from other sites.</p>
+          <p>Like every website, this one receives a request when you open a page. The app has no analytics and no advertising, and it loads nothing from other sites.</p>
+          <DesignNote />
         </section>
         <section>
           <h2>When you share</h2>

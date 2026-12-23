@@ -1063,6 +1063,17 @@ body:has(.editor) {
     overscroll-behavior-x: contain;
     scrollbar-width: none;
   }
+  @supports (animation-timeline: scroll()) {
+    .deck-tools {
+      --to: right;
+      mask-image: linear-gradient(to var(--to), transparent, #000 var(--before), #000 calc(100% - var(--after)), transparent);
+      animation: goes-on linear both;
+      animation-timeline: scroll(self inline);
+    }
+    [dir="rtl"] .deck-tools {
+      --to: left;
+    }
+  }
   .deck-part {
     border: 0;
     gap: 0;
@@ -1124,6 +1135,33 @@ body:has(.editor) {
   }
   .panel .key {
     min-height: 44px;
+  }
+}
+/* The row of tools fades out on the side where it goes on. */
+@property --before {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --after {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes goes-on {
+  from {
+    --before: 0px;
+  }
+  15%,
+  to {
+    --before: 44px;
+  }
+  from,
+  85% {
+    --after: 44px;
+  }
+  to {
+    --after: 0px;
   }
 }
 @media (max-width: 900px) and (max-height: 700px) {

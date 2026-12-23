@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { setDictionary } from "@/i18n";
-import { clock, seconds, timecode, typed, untyped } from "./time";
+import { clock, seconds, tempoOf, timecode, typed, untyped } from "./time";
 
 afterEach(() => setDictionary("en", {}));
 
@@ -12,6 +12,11 @@ describe("time in words and digits", () => {
     expect(timecode(1.9999)).toBe("0:02.0");
     expect(clock(75)).toBe("1:15");
     expect(seconds(2.65)).toBe("2.65 s");
+  });
+
+  it("writes how fast music goes, also when that changes", () => {
+    expect(tempoOf({ tempo: 119.8 })).toBe("120");
+    expect(tempoOf({ tempo: 120, range: [90, 120] })).toBe("90–120");
   });
 
   it("follows the language", () => {

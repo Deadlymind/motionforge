@@ -5,7 +5,7 @@ import { explain, MediaError } from "@/film/media-error";
 import { paintFilm, type Supplies } from "@/film/paint";
 import type { Film } from "@/film/types";
 import { t } from "@/i18n";
-import { fileName, save, toast } from "@/kit";
+import { fileName, picture, save, toast } from "@/kit";
 import { type Library, mediaOf } from "@/player/library";
 import { type Container, type Preset, sizeFor } from "./presets";
 import { type Rendered, wasStopped } from "./render";
@@ -14,7 +14,7 @@ export type Order = { film: Film; supplies: Supplies; library: Library; containe
 export type Job =
   | { state: "idle" }
   | { state: "working"; share: number; /** Seconds, once it can be told. */ left: number | null; film: Film }
-  | { state: "done"; name: string; result: Rendered; /** How long it took. */ seconds: number }
+  | { state: "done"; name: string; result: Rendered; /** How long it took. */ seconds: number; film: Film }
   | { state: "failed"; why: string };
 
 const nameOf = (film: Film, ending: string): string => fileName(film.title || film.shots.find((shot) => shot.text.trim())?.text || "motionforge", ending, "motionforge");
@@ -31,6 +31,7 @@ export function useExport() {
     setJob({ state: "working", share: 0, left: null, film });
     const started = performance.now();
     let told = 0;
+    let context: AudioContext | undefined;
     const onProgress = ({ done, total }: { done: number; total: number }) => {
       const now = performance.now();
       if (now - told < 90 && done < total) return;
@@ -39,16 +40,21 @@ export function useExport() {
       setJob({ state: "working", share: done / total, left: spent > 1.2 && done ? (spent / done) * (total - done) : null, film });
     };
     try {
+      if (order.record) {
+        // Made here, during the click: later, some browsers would not let it run any more.
+        context = new AudioContext();
+        void context.resume().catch(() => undefined);
+      }
       const missing = mediaOf({ ...film, sound: null }).some((id) => !library.has(id));
       if (missing) throw new MediaError("A picture of this film is missing. Replace it, then export.");
       // Someone quick may be here before the music has been read.
       const track = film.sound?.volume ? (await library.track(film.sound.media)).buffer : null;
       control.signal.throwIfAborted();
       const rest = { ...order, track, signal: control.signal, onProgress };
-      const result = order.record ? await (await import("./record")).recordFilm(rest) : await (await import("./render")).renderFilm(rest);
+      const result = context ? await (await import("./record")).recordFilm({ ...rest, context }) : await (await import("./render")).renderFilm(rest);
       const name = nameOf(film, result.blob.type.endsWith("webm") ? "webm" : "mp4");
       save(result.blob, name, { quiet: order.watched() });
-      setJob({ state: "done", name, result, seconds: (performance.now() - started) / 1000 });
+      setJob({ state: "done", name, result, seconds: (performance.now() - started) / 1000, film });
       if (result.soundMissing) toast.error(t("The video has no sound."), { description: t("This browser cannot encode sound. Chrome, Edge and Safari can.") });
     } catch (error) {
       if (wasStopped(error)) setJob({ state: "idle" });
@@ -60,6 +66,7 @@ export function useExport() {
       }
     } finally {
       running.current = null;
+      void context?.close().catch(() => undefined);
     }
   }, []);
 
@@ -89,8 +96,9 @@ export async function saveFrame(film: Film, time: number, supplies: Supplies, li
   if (!c) throw new MediaError("This browser has no memory left for a picture of this size.");
   await library.ready(mediaOf({ ...film, sound: null }));
   paintFilm(c, width, height, time, film, supplies);
-  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
-  canvas.width = 0;
-  if (!blob) throw new MediaError("The picture could not be saved.");
-  save(blob, nameOf(film, "png"));
+  try {
+    save(await picture(canvas), nameOf(film, "png"));
+  } finally {
+    canvas.width = 0;
+  }
 }

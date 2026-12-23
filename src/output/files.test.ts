@@ -4,7 +4,7 @@ import { writeMp4 } from "./mp4";
 import { paceOf } from "./pace";
 import { avcLevel, bitrateFor, presets, sizeFor, vp9Level } from "./presets";
 import type { Reel, Sample } from "./tracks";
-import { length, writeWebm } from "./webm";
+import { length, withLength, writeWebm } from "./webm";
 
 const rate = 30;
 /** Every sample is filled with its own number, so its bytes can be found again. */
@@ -214,6 +214,37 @@ describe("WebM", () => {
       }
     }
     expect([pictures, sounds]).toEqual([75, 125]);
+  });
+
+  it("gets a length when a browser has written it while it ran", async () => {
+    const head = [0x1a, 0x45, 0xdf, 0xa3, 0x84, 0x42, 0x86, 0x81, 1];
+    const open = [0x18, 0x53, 0x80, 0x67, 1, 255, 255, 255, 255, 255, 255, 255];
+    // Half a million nanoseconds in every unit of time, and the name of the program.
+    const facts = [0x2a, 0xd7, 0xb1, 0x83, 0x07, 0xa1, 0x20, 0x4d, 0x80, 0x84, 84, 101, 115, 116];
+    const info = [0x15, 0x49, 0xa9, 0x66];
+    const rest = Array.from({ length: 9000 }, (_, index) => index % 251);
+    const live = (inside: number[]) => new Blob([Uint8Array.from([...head, ...open, ...info, 0x80 | inside.length, ...inside, ...rest])], { type: "video/webm" });
+    // A length of nothing, as some browsers write it, makes no difference.
+    for (const file of [live(facts), live([...facts, 0x44, 0x89, 0x84, 0, 0, 0, 0])]) {
+      const blob = await withLength(file, 2.5);
+      expect(blob.type).toBe("video/webm");
+      const view = await bytesOf(blob);
+      const from = head.length + open.length;
+      const [found] = elements(view, from, view.byteLength - rest.length);
+      expect(found.end).toBe(view.byteLength - rest.length);
+      const inside = elements(view, found.body, found.end);
+      expect(inside.map(({ id }) => id)).toEqual([0x2ad7b1, 0x4d80, 0x4489]);
+      // 2.5 seconds are 5000 of these units.
+      expect(view.getFloat64(inside[2].body)).toBe(5000);
+      const bytes = [...new Uint8Array(view.buffer)];
+      expect(bytes.slice(0, from)).toEqual([...head, ...open]);
+      expect(bytes.slice(found.end)).toEqual(rest);
+    }
+    // A finished file knows its length already, and what is no WebM file stays as it is.
+    const finished = writeWebm(reel("vp9", "opus"));
+    expect(await withLength(finished, 9)).toBe(finished);
+    const other = new Blob(["not a film"]);
+    expect(await withLength(other, 9)).toBe(other);
   });
 });
 

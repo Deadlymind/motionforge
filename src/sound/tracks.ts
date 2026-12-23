@@ -3,6 +3,7 @@
 // Each is prepared once, however often it is asked for.
 import { MediaError } from "@/film/media-error";
 import type { Rhythm } from "./beat";
+import { countedLength } from "./length";
 import { songLength } from "./song";
 import type { Answer, Ask, Order, Studied } from "./worker";
 
@@ -61,7 +62,7 @@ export function builtInTrack(): Promise<Track> {
 }
 export const builtInLength = songLength;
 
-/** The length that a sound file gives for itself. An hour of sound would fill the memory before anyone could say that it is too long. */
+/** The length that a sound file gives for itself, or 0 if nobody knows. */
 const lengthOf = (file: Blob): Promise<number> =>
   new Promise((resolve) => {
     const probe = new Audio();
@@ -85,14 +86,13 @@ export function openTrack(file: Blob): Promise<Track> {
   if (known) return known;
   const track = (async (): Promise<Track> => {
     if (file.size > largestSound) throw new MediaError("Choose a file smaller than 65 MB.");
-    const wrongLength = () => new MediaError("Choose audio between 0.1 and 600 seconds long.");
-    // An MP3 without an index is judged by its beginning. A quiet one makes a song seem very long, at hardly any bits
-    // a second. Such a file is decoded before anyone says that it is too long.
-    const claimed = await lengthOf(file);
-    if (claimed > longestSound * 1.5 && (file.size * 8) / claimed > 90_000) throw wrongLength();
+    const wrongLength = () => new MediaError("Choose a sound between 0.1 seconds and 10 minutes long.");
+    const bytes = await file.arrayBuffer();
+    // Asked first: decoded, an hour of speech would fill the memory before anyone could say that it is too long.
+    if ((countedLength(new Uint8Array(bytes)) ?? (await lengthOf(file))) > longestSound + 1) throw wrongLength();
     let buffer: AudioBuffer;
     try {
-      buffer = await new OfflineAudioContext(2, 1, rate).decodeAudioData(await file.arrayBuffer());
+      buffer = await new OfflineAudioContext(2, 1, rate).decodeAudioData(bytes);
     } catch {
       throw new MediaError("This browser cannot read that sound file. Try an MP3, M4A or WAV file.");
     }

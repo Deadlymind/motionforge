@@ -4,7 +4,7 @@
 // when the tab is in the background.
 import { MediaError } from "@/film/media-error";
 import { paintFilm, type Supplies } from "@/film/paint";
-import { cue, lengthOf } from "@/film/schedule";
+import { cue, lengthOf, momentOf, startsOf } from "@/film/schedule";
 import type { Film } from "@/film/types";
 import type { Library } from "@/player/library";
 import { renderSound } from "@/sound/mix";
@@ -94,6 +94,7 @@ export async function encodeFrames(job: Omit<Job, "container" | "preset" | "trac
   canvas.height = height;
   const c = canvas.getContext("2d", { alpha: false });
   if (!c) throw new MediaError("This browser has no memory left for a video of this size. Try a smaller one.");
+  const starts = startsOf(film.shots);
   const collector = new Collector();
   let setup: Uint8Array<ArrayBuffer> | undefined;
   let colour: Colour | undefined;
@@ -115,8 +116,7 @@ export async function encodeFrames(job: Omit<Job, "container" | "preset" | "trac
     for (let position = 0; position < frames.length; position += 1) {
       if (signal.aborted) throw stopped();
       if (failure) throw failure;
-      const number = frames[position];
-      const time = number / rate;
+      const time = momentOf(starts, frames[position], rate);
       if (library) await library.ready(picturesAt(film, time));
       paintFilm(c, width, height, time, film, supplies);
       const frame = new VideoFrame(canvas, { timestamp: Math.round((position * 1_000_000) / rate), duration: Math.round(1_000_000 / rate), alpha: "discard" });
@@ -146,13 +146,18 @@ export async function encodeFrames(job: Omit<Job, "container" | "preset" | "trac
   }
 }
 
+/**
+ * Seconds of sound that are rendered at once. Twenty minutes in one piece would fill half a gigabyte.
+ * The parts begin at whole seconds, where every sample rate has a whole sample, so nobody hears a seam.
+ */
+const stretch = 30;
+
 async function encodeSound(film: Film, track: AudioBuffer, container: Container, signal: AbortSignal): Promise<AudioTrack | null> {
   if (!film.sound || film.sound.volume === 0) return null;
   const codec = await soundCodecFor(container);
   if (!codec) return null;
   const { sampleRate: rate, numberOfChannels: channels, bitrate = 160_000 } = codec.config;
-  const mix = await renderSound(track, film.sound, lengthOf(film.shots), rate);
-  if (signal.aborted) throw stopped();
+  const length = lengthOf(film.shots);
   const collector = new Collector();
   let setup: Uint8Array<ArrayBuffer> | undefined;
   let failure: unknown;
@@ -169,16 +174,19 @@ async function encodeSound(film: Film, track: AudioBuffer, container: Container,
   try {
     encoder.configure(codec.config);
     const portion = rate / 2;
-    for (let at = 0; at < mix.length; at += portion) {
-      if (signal.aborted) throw stopped();
-      if (failure) throw failure;
-      const count = Math.min(portion, mix.length - at);
-      const data = new Float32Array(count * channels);
-      for (let channelIndex = 0; channelIndex < channels; channelIndex += 1) mix.copyFromChannel(data.subarray(channelIndex * count, (channelIndex + 1) * count), channelIndex, at);
-      const piece = new AudioData({ format: "f32-planar", sampleRate: rate, numberOfFrames: count, numberOfChannels: channels, timestamp: Math.round((at / rate) * 1e6), data });
-      encoder.encode(piece);
-      piece.close();
-      while (encoder.encodeQueueSize > 8 && !failure && !signal.aborted) await breathe();
+    for (let from = 0; from < length; from += stretch) {
+      const mix = await renderSound(track, film.sound, length, rate, from, Math.min(length, from + stretch));
+      for (let at = 0; at < mix.length; at += portion) {
+        if (signal.aborted) throw stopped();
+        if (failure) throw failure;
+        const count = Math.min(portion, mix.length - at);
+        const data = new Float32Array(count * channels);
+        for (let channelIndex = 0; channelIndex < channels; channelIndex += 1) mix.copyFromChannel(data.subarray(channelIndex * count, (channelIndex + 1) * count), channelIndex, at);
+        const piece = new AudioData({ format: "f32-planar", sampleRate: rate, numberOfFrames: count, numberOfChannels: channels, timestamp: Math.round((from + at / rate) * 1e6), data });
+        encoder.encode(piece);
+        piece.close();
+        while (encoder.encodeQueueSize > 8 && !failure && !signal.aborted) await breathe();
+      }
     }
     await encoder.flush();
     if (failure) throw failure;

@@ -12,7 +12,7 @@ import { pictureName } from "@/film/sample";
 import { longest, setLength, shortest, startsOf } from "@/film/schedule";
 import { type Backdrop, backdropNames, type Camera, type Film, type Format, formats, type Frame, frames, longestBrand, longestText, type Move, moves, type Shot, type TextPlace, textPlaces, textStyles, type Transition, transitions } from "@/film/types";
 import { plural, t } from "@/i18n";
-import { decimal } from "@/player/time";
+import { decimal, tempoOf } from "@/player/time";
 import { useMedia } from "@/player/use-player";
 import { useLocale } from "@/use-locale";
 import { Check, Choice, Slider } from "./controls";
@@ -50,7 +50,7 @@ export function TextPanel({ desk, field, only, setOnly }: Props & { field: RefOb
           placeholder={t("Add a headline")}
           data-user-content=""
           dir="auto"
-          onChange={(event) => change({ text: event.target.value.replace(/\s*\n\s*/g, " ") }, `text-${shot.id}`)}
+          onChange={(event) => change({ text: event.target.value }, `text-${shot.id}`)}
         />
         {shot.text.length > longestText - 15 ? <p className="hint">{plural(longestText - shot.text.length, "{count} more character fits", "{count} more characters fit")}</p> : null}
         {many > 1 || only ? <Check label={many > 1 ? t("Change it in all {count} shots it runs over", { count: many }) : t("Change it in all shots it runs over")} checked={!only} onChange={(all) => setOnly(!all)} /> : null}
@@ -179,6 +179,8 @@ function Backdrops({ value, film, onChange, legend }: { value: Backdrop | undefi
   );
 }
 
+const frameNames = (): Record<Frame, string> => ({ Browser: t("Browser"), Phone: t("Phone"), Shadow: t("Shadow"), Plain: t("Plain") });
+
 type Way = Transition | "Film";
 export function ShotPanel({ desk }: Props) {
   useLocale();
@@ -239,6 +241,15 @@ export function ShotPanel({ desk }: Props) {
         <p className="hint">{t("This is the first shot, so there is no transition into it.")}</p>
       )}
       <Backdrops legend={t("Backdrop")} value={shot.backdrop} film={film.look.backdrop} onChange={(backdrop) => edit((one) => changeShot(one, index, { backdrop }), backdrop?.startsWith("#") ? `backdrop-${shot.id}` : undefined)} />
+      {shot.picture ? (
+        <Choice
+          legend={t("Frame")}
+          className="words"
+          value={(shot.frame ?? "Film") as Frame | "Film"}
+          onChange={(frame) => edit((one) => changeShot(one, index, { frame: frame === "Film" ? undefined : frame }))}
+          options={(["Film", ...frames] as const).map((frame) => ({ value: frame, label: frame === "Film" ? t("As in the film") : frameNames()[frame] }))}
+        />
+      ) : null}
       <div className="group">
         <h3>{t("Picture")}</h3>
         <p className="file" data-user-content="" dir="auto">
@@ -250,7 +261,7 @@ export function ShotPanel({ desk }: Props) {
             {shot.picture ? t("Replace screenshot") : t("Add a screenshot")}
           </button>
           {shot.picture ? (
-            <button type="button" className="key" onClick={() => edit((one) => changeShot(one, index, { picture: null, page: undefined, place: "Over", camera: { move: "Static" } }))}>
+            <button type="button" className="key" onClick={() => edit((one) => changeShot(one, index, { picture: null, page: undefined, frame: undefined, place: "Over", camera: { move: "Static" } }))}>
               <Type size={18} aria-hidden="true" />
               {t("Only the headline")}
             </button>
@@ -267,13 +278,13 @@ export function FilmPanel({ desk }: Props) {
   const { look } = film;
   const shot = shown.shots[index];
   const shapes = useMemo(() => formats.map((format) => ({ format, film: alone({ ...shown, format }, shot) })), [shown, shot]);
-  // A title card has no frame, so the next shot with a picture shows them.
-  const pictured = shot.picture ? shot : (shown.shots.find((one) => one.picture) ?? shot);
-  const mounts = useMemo(() => frames.map((frame) => ({ frame, film: alone({ ...shown, look: { ...shown.look, frame } }, { ...pictured, camera: { move: "Static" }, text: "" }) })), [shown, pictured]);
-  const own = film.shots.some((one) => one.backdrop || one.enter);
+  // A title card has no frame and a logo none either, so the next shot with a picture shows them.
+  const pictured = shot.picture && !shot.frame ? shot : (shown.shots.find((one) => one.picture && !one.frame) ?? shot);
+  const mounts = useMemo(() => frames.map((frame) => ({ frame, film: alone({ ...shown, look: { ...shown.look, frame } }, { ...pictured, frame: undefined, camera: { move: "Static" }, text: "" }) })), [shown, pictured]);
+  const own = film.shots.some((one) => one.backdrop || one.enter || one.frame);
   // Four in a row: a little smaller than three.
   const height = Math.round(heightOf(film.format) * 0.78);
-  const names: Record<Frame, string> = { Browser: t("Browser"), Phone: t("Phone"), Shadow: t("Shadow"), Plain: t("Plain") };
+  const names = frameNames();
   return (
     <>
       <Choice legend={t("Shape")} className="shapes-choice" value={film.format} onChange={(format: Format) => edit((now) => ({ ...now, format }))} options={shapes.map(({ format, film: one }) => ({ value: format, label: format, picture: <Mini film={one} time={shot.seconds * 0.6} supplies={supplies} height={66} fixed /> }))} />
@@ -319,7 +330,7 @@ export function FilmPanel({ desk }: Props) {
 const counts = [1, 2, 4] as const;
 export function SoundPanel({ desk }: Props) {
   useLocale();
-  const { film, heard, track, lost, tempo, beats, edit } = desk;
+  const { film, heard, track, lost, speed, beats, edit } = desk;
   const touch = useMedia("(hover: none)");
   const { sound } = film;
   if (!sound)
@@ -369,7 +380,7 @@ export function SoundPanel({ desk }: Props) {
           <p aria-live="polite">{lost ? t("The music of this film is missing. Add it again, or remove it.") : t("Finding the beats…")}</p>
         ) : steady ? (
           <>
-            <p>{t("{tempo} beats a minute. Each one is a tick on the sound track.", { tempo: decimal(tempo ?? 0, 0) })}</p>
+            <p>{t("{tempo} beats a minute. Each one is a tick on the sound track.", { tempo: speed ? tempoOf(speed) : "" })}</p>
             <button type="button" className="key wide" onClick={desk.fit}>
               <Drum size={18} aria-hidden="true" />
               {t("Fit cuts to the beat")}

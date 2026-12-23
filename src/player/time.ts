@@ -20,6 +20,9 @@ export const clock = (time: number): string => `${digits({}).format(Math.floor(t
 
 export const decimal = (value: number, places = 2): string => digits({ maximumFractionDigits: places }).format(value);
 
+/** 120, or 90–120 for music that changes its speed. */
+export const tempoOf = ({ tempo, range }: { tempo: number | null; range?: readonly [number, number] }): string => (range ?? [tempo ?? 0]).map((value) => decimal(value, 0)).join("–");
+
 /** For a field that can be typed in: the visitor's own decimal sign, and the digits of every keyboard. */
 export const typed = (value: number, places: number): string => digits({ maximumFractionDigits: places, useGrouping: false, numberingSystem: "latn" }).format(value);
 

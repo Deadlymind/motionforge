@@ -101,6 +101,7 @@ function readFilm(value: unknown, media: (name: string) => string): Film {
     const picture = shot.picture === null ? null : record(shot.picture);
     return {
       id: newId(),
+      ...readPart(shot.part),
       picture: picture === null ? null : "sample" in picture ? { sample: whole(picture.sample, 0, lastSample) } : { media: media(text(picture.media, 200)) },
       name: text(shot.name, longestName),
       text: text(shot.text, longestText),
@@ -112,6 +113,7 @@ function readFilm(value: unknown, media: (name: string) => string): Film {
       seconds: number(shot.seconds, shortest, longest),
       ...(shot.enter === undefined ? {} : { enter: oneOf(shot.enter, transitions) }),
       ...(shot.backdrop === undefined ? {} : { backdrop: readBackdrop(shot.backdrop) }),
+      ...(shot.frame === undefined ? {} : { frame: oneOf(shot.frame, frames) }),
     };
   });
   check(shots.length);

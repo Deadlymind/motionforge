@@ -9,7 +9,7 @@ const picture = file("a picture", "one.png", "image/png");
 const music = file("some music", "beat.mp3", "audio/mpeg");
 const files: Record<string, File> = { p1: picture, s1: music };
 const own: Film = {
-  ...filmOf([{ ...shotOf({ id: "p1", name: "one.png", tall: false, long: true }, 0), page: { from: 0.1, to: 0.8, part: [0.25, 1] } }, { ...shotOf({ id: "p1", name: "one.png", tall: false, long: false }, 1), text: "Überschrift 🎞️", camera: { move: "Aimed", from: { x: 0.5, y: 0.5, zoom: 1 }, to: { x: 0.2, y: 0.7, zoom: 3 }, spot: { x: 0.12, y: 0.8 }, pointer: true, part: [0, 0.4] }, backdrop: "#12abcd", enter: "Wipe" }], false),
+  ...filmOf([{ ...shotOf({ id: "p1", name: "one.png", tall: false, long: true, free: false }, 0), page: { from: 0.1, to: 0.8, part: [0.25, 1] }, part: [0.2, 0.7], frame: "Plain" }, { ...shotOf({ id: "p1", name: "one.png", tall: false, long: false, free: false }, 1), text: "Überschrift 🎞️", camera: { move: "Aimed", from: { x: 0.5, y: 0.5, zoom: 1 }, to: { x: 0.2, y: 0.7, zoom: 3 }, spot: { x: 0.12, y: 0.8 }, pointer: true, part: [0, 0.4] }, backdrop: "#12abcd", enter: "Wipe" }], false),
   title: "もの",
   sound: { media: "s1", name: "beat.mp3", volume: 55, start: 1.25, fade: false },
 };
@@ -64,12 +64,29 @@ describe("project files", () => {
       pack(changeShot(sampleFilm(false), 0, { picture: { sample: 7 } }), () => undefined),
       pack(changeShot(sampleFilm(false), 0, { text: "x".repeat(91) }), () => undefined),
       pack(changeShot(sampleFilm(false), 0, { page: { from: 0, to: 1.5 } }), () => undefined),
+      pack(changeShot(sampleFilm(false), 0, { frame: "Gold" as never }), () => undefined),
     ];
     for (const blob of bad) await expect(unpack(blob)).rejects.toThrow("damaged");
   });
 
   it("are not written with a picture missing", () => {
     expect(() => pack(own, () => undefined)).toThrow("missing");
+  });
+
+  it("written before shots knew their part of a picture and a frame of their own still open", async () => {
+    const before = written(
+      `{"version":"motionforge-2","film":{"title":"","shots":[{"id":"mxzk8fkh1b0vx1","picture":{"media":"p1"},"name":"one.png","text":"","style":"Poster","place":"Above","camera":{"move":"Static"},"page":{"from":0,"to":1},"seconds":4},{"id":"mxzk8fkh23otu7","picture":null,"name":"","text":"The end","style":"Poster","place":"Over","camera":{"move":"Static"},"seconds":2.5,"enter":"Wipe","backdrop":"#12abcd"}],"format":"9:16","look":{"backdrop":"Tangerine","frame":"Phone","energy":70,"transition":"Slide","blend":0.4,"brand":""},"sound":{"media":null,"name":"","volume":70,"start":0,"fade":true}},"files":[{"id":"p1","name":"one.png","type":"image/png","size":6}]}`,
+      "pixels",
+    );
+    const { film, files: found } = await unpack(before);
+    expect(film).toMatchObject({ format: "9:16", look: { frame: "Phone" }, sound: { media: null, volume: 70 } });
+    expect(film.shots.map(({ text, seconds, page, enter, backdrop }) => ({ text, seconds, page, enter, backdrop }))).toEqual([
+      { text: "", seconds: 4, page: { from: 0, to: 1 }, enter: undefined, backdrop: undefined },
+      { text: "The end", seconds: 2.5, page: undefined, enter: "Wipe", backdrop: "#12abcd" },
+    ]);
+    // Nothing new turns up in them, so they look as they did.
+    for (const shot of film.shots) expect([shot.part, shot.frame, shot.page?.part]).toEqual([undefined, undefined, undefined]);
+    expect(await [...found.values()][0].file.text()).toBe("pixels");
   });
 
   it("from the first version still open", async () => {

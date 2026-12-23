@@ -2,7 +2,7 @@
 import { type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Supplies } from "@/film/paint";
 import { pictureName } from "@/film/sample";
-import { cue, keepLength, lengthOf, moveCut, nearest, reorder, setLength, startsOf } from "@/film/schedule";
+import { lengthOf, moveCut, nearest, reorder, setLength, startsOf } from "@/film/schedule";
 import type { Film, Shot } from "@/film/types";
 import { plural, t } from "@/i18n";
 import { loudest } from "@/sound/peaks";
@@ -412,6 +412,8 @@ function Clips({ player, film, supplies, starts, active, perSecond, centred, str
     <ol ref={list} className="tl-track tl-clips" aria-label={t("Shots")}>
       {shots.map((shot, index) => {
         const wide = shot.seconds * perSecond;
+        // The grip lies over this clip and over the next one. Both have to keep some room to be clicked themselves.
+        const tight = Math.min(shot.seconds, shots[index + 1]?.seconds ?? shot.seconds) * perSecond;
         const name = pictureName(shot);
         const isActive = index === active;
         const carried = lifted?.index === index;
@@ -448,6 +450,7 @@ function Clips({ player, film, supplies, starts, active, perSecond, centred, str
                 role="slider"
                 tabIndex={isActive ? 0 : -1}
                 className="tl-edge"
+                style={{ "--tight": `${tight.toFixed(1)}px` } as CSSProperties}
                 data-dragging={trimming === index || undefined}
                 aria-label={t("End of shot {number}", { number: index + 1 })}
                 aria-valuemin={0.2}

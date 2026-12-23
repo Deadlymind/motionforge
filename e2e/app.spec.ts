@@ -82,6 +82,53 @@ const look = (page: Page, file: Buffer, type: string, at: number, x: number, y: 
     { data: file.toString("base64"), type, at, x, y },
   );
 
+type Moment = { time: number; picture: string };
+/** Puts frames of a video over what the preview showed at the same moments: the mean difference, and the share of pixels that are quite different. */
+const compare = (page: Page, file: Buffer, type: string, moments: Moment[]) =>
+  page.evaluate(
+    async ({ data, type, moments }) => {
+      const video = document.createElement("video");
+      video.muted = true;
+      const address = URL.createObjectURL(new Blob([Uint8Array.from(atob(data), (letter) => letter.charCodeAt(0))], { type }));
+      video.src = address;
+      await new Promise((resolve, reject) => {
+        video.onloadeddata = resolve;
+        video.onerror = () => reject(new Error(`the video does not play: ${video.error?.message}`));
+      });
+      const found: { time: number; mean: number; far: number }[] = [];
+      for (const { time, picture } of moments) {
+        const image = new Image();
+        image.src = picture;
+        await image.decode();
+        const there = new Promise((resolve) => {
+          video.onseeked = resolve;
+        });
+        video.currentTime = time + 0.005;
+        await there;
+        const [one, two] = [image, video].map((source) => {
+          const canvas = document.createElement("canvas");
+          canvas.width = image.width;
+          canvas.height = image.height;
+          const c = canvas.getContext("2d");
+          c?.drawImage(source, 0, 0, canvas.width, canvas.height);
+          return c?.getImageData(0, 0, canvas.width, canvas.height).data ?? new Uint8ClampedArray();
+        });
+        let sum = 0;
+        let far = 0;
+        for (let at = 0; at < one.length; at += 4) {
+          const off = (Math.abs(one[at] - two[at]) + Math.abs(one[at + 1] - two[at + 1]) + Math.abs(one[at + 2] - two[at + 2])) / 3;
+          sum += off;
+          if (off > 40) far += 1;
+        }
+        found.push({ time, mean: (4 * sum) / one.length, far: (4 * far) / one.length });
+      }
+      const { duration: length } = video;
+      URL.revokeObjectURL(address);
+      return { length, found };
+    },
+    { data: file.toString("base64"), type, moments },
+  );
+
 /** What a browser does that runs out of space: the film is still there, its files are not. */
 const loseFiles = (page: Page) =>
   page.evaluate(
@@ -818,6 +865,97 @@ test.describe("the editor", () => {
     const later = await look(page, film, "video/mp4", 4, 0.02, 0.97);
     expect(near(later.colour, teal, 22), `teal at four seconds: ${later.colour}`).toBe(true);
     await shoot(page, "export-done");
+    // The file is of a film that looks different now, so nobody must take it for the new one.
+    await expect(dialog.getByText("Saved", { exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Delete", exact: true }).click();
+    await expect(clips(page)).toHaveCount(8);
+    await page.getByRole("button", { name: "Export video" }).click();
+    await expect(dialog.getByText("Saved", { exact: true })).toHaveCount(0);
+    await expect(dialog.getByRole("button", { name: "Export video" })).toBeVisible();
+    expect(problems).toEqual([]);
+  });
+
+  test("the finished video shows what the preview showed, in every shape", async ({ page }) => {
+    test.setTimeout(300_000);
+    await openEditor(page);
+    // Six shots are enough: a camera that moves, four quick cuts, and a dissolve.
+    await page.getByRole("button", { name: "Next shot" }).click();
+    await page.getByRole("button", { name: "Delete", exact: true }).click();
+    for (let step = 0; step < 4; step += 1) await page.getByRole("button", { name: "Next shot" }).click();
+    for (let left = 2; left; left -= 1) await page.getByRole("button", { name: "Delete", exact: true }).click();
+    await expect(clips(page)).toHaveCount(6);
+    const preview = page.locator(".stage canvas");
+    const dialog = page.getByRole("dialog", { name: "Export video" });
+    for (const shape of ["16:9", "1:1", "4:5", "9:16"]) {
+      await page.getByRole("tab", { name: "Film" }).click();
+      await page.getByRole("radio", { name: shape }).check();
+      // On the playhead every press is a tenth of a second.
+      await page.locator(".tl-head").focus();
+      await page.keyboard.press("Home");
+      await settle(page, 300);
+      const moments: Moment[] = [];
+      let now = 0;
+      // The first picture, the middle of a shot, both sides of three cuts, the dissolve, and the last tenth of a second.
+      for (const time of [0, 1.2, 2.4, 2.6, 2.9, 3.1, 4.4, 4.7, 6, 7.4]) {
+        for (; now < time - 0.05; now += 0.1) await page.keyboard.press("ArrowRight");
+        await expect.poll(() => seconds(page)).toBeCloseTo(time, 1);
+        await page.waitForTimeout(120);
+        moments.push({ time, picture: await preview.evaluate((element) => (element as HTMLCanvasElement).toDataURL()) });
+      }
+      await page.getByRole("button", { name: "Export video" }).click();
+      await dialog.getByRole("radio", { name: /Small/ }).check();
+      const saving = page.waitForEvent("download", { timeout: 60_000 });
+      await dialog.getByRole("button", { name: "Export video" }).click();
+      const { length, found } = await compare(page, await bytesOf(await saving), "video/mp4", moments);
+      expect(length, shape).toBeCloseTo(7.5, 1);
+      for (const { time, mean, far } of found) {
+        expect(mean, `${shape} at ${time} s, mean difference`).toBeLessThan(8);
+        expect(far, `${shape} at ${time} s, share of the pixels`).toBeLessThan(0.04);
+      }
+      await page.keyboard.press("Escape");
+      await expect(dialog).toBeHidden();
+    }
+  });
+
+  test("a logo stands free, and a headline keeps its lines", async ({ page }) => {
+    const problems = watch(page);
+    await openEditor(page);
+    // A ring: one can see through its middle, and past its sides.
+    const ring = png(
+      600,
+      300,
+      (x, y) => {
+        const far = Math.hypot(x - 300, y - 150);
+        return far > 60 && far < 130 ? [25, 25, 30, 255] : [0, 0, 0, 0];
+      },
+      "logo.png",
+    );
+    const chooser = page.waitForEvent("filechooser");
+    await page.locator(".bar").getByRole("button", { name: "Add screenshots" }).click();
+    await (await chooser).setFiles([ring, website(900)]);
+    await expect(clips(page)).toHaveCount(2);
+    await page.getByRole("tab", { name: "Shot" }).click();
+    const frame = page.getByRole("group", { name: "Frame", exact: true });
+    await expect(frame.getByRole("radio", { name: "Plain" })).toBeChecked();
+    const middle = () => colourAt(page, ".stage canvas", 0.5, 0.5);
+    // One of the two oranges of the film shows through. In a window the ground is white, as on a page.
+    await expect.poll(async () => near(await middle(), tangerine, 48)).toBe(true);
+    await shoot(page, "editor-logo");
+    await frame.getByRole("radio", { name: "As in the film" }).check();
+    await expect.poll(async () => near(await middle(), [255, 255, 255], 6)).toBe(true);
+    await page.getByRole("button", { name: "Undo", exact: true }).click();
+    await expect.poll(async () => near(await middle(), tangerine, 48)).toBe(true);
+    // A screenshot keeps the frame of the film.
+    await page.getByRole("button", { name: "Next shot" }).click();
+    await expect(frame.getByRole("radio", { name: "As in the film" })).toBeChecked();
+
+    await page.getByRole("tab", { name: "Text" }).click();
+    const headline = page.getByLabel("Headline", { exact: true });
+    await headline.fill("Faster.\nCalmer.\nYours.");
+    await expect(headline).toHaveValue("Faster.\nCalmer.\nYours.");
+    await settle(page, 300);
+    await shoot(page, "editor-lines");
     expect(problems).toEqual([]);
   });
 
@@ -924,6 +1062,21 @@ test.describe("the editor", () => {
     expect(film.toString("latin1")).toMatch(/Opus|mp4a/);
   });
 
+  /** A recording has to say how long it is, and its last picture has to be there. */
+  const arrivedWhole = async (page: Page, download: Download): Promise<Buffer> => {
+    const film = await bytesOf(download);
+    const length = Number(await page.locator(".tl-head").getAttribute("aria-valuemax"));
+    const type = download.suggestedFilename().endsWith("webm") ? "video/webm" : "video/mp4";
+    const seen = await look(page, film, type, length - 0.05, 0.02, 0.97);
+    expect(seen.length).toBeGreaterThan(length - 0.05);
+    expect(seen.length).toBeLessThan(length + 0.6);
+    await page.keyboard.press("Escape");
+    await page.locator("body").press("End");
+    const last = await colourAt(page, ".stage canvas", 0.02, 0.97);
+    expect(near(seen.colour, last, 24), `${seen.colour} at the end, ${last} in the preview`).toBe(true);
+    return film;
+  };
+
   test("records the film where the browser cannot encode", async ({ page }) => {
     test.setTimeout(90_000);
     await page.addInitScript(() => {
@@ -937,8 +1090,7 @@ test.describe("the editor", () => {
     await dialog.getByRole("radio", { name: /Small/ }).check();
     const saving = page.waitForEvent("download", { timeout: 60_000 });
     await dialog.getByRole("button", { name: "Export video" }).click();
-    const film = await bytesOf(await saving);
-    expect(film.length).toBeGreaterThan(5000);
+    await arrivedWhole(page, await saving);
   });
 
   test("records the film with its sound where the browser can encode pictures only", async ({ page }) => {
@@ -951,14 +1103,16 @@ test.describe("the editor", () => {
     await page.getByRole("button", { name: "Export video" }).click();
     const dialog = page.getByRole("dialog", { name: "Export video" });
     await expect(dialog).toContainText("so the video would be silent");
+    // Who does nothing gets the sound. Who is in a hurry can do without it.
+    await expect(dialog.getByRole("checkbox")).toBeChecked();
+    await dialog.getByRole("checkbox").uncheck();
     await expect(dialog.getByRole("radio", { name: "WebM" })).toBeVisible();
     await dialog.getByRole("checkbox").check();
     await expect(dialog.getByRole("radio", { name: "WebM" })).toHaveCount(0);
     await dialog.getByRole("radio", { name: /Small/ }).check();
     const saving = page.waitForEvent("download", { timeout: 60_000 });
     await dialog.getByRole("button", { name: "Export video" }).click();
-    const film = await bytesOf(await saving);
-    expect(film.length).toBeGreaterThan(5000);
+    const film = await arrivedWhole(page, await saving);
     expect(film.toString("latin1")).toMatch(/A_OPUS|Opus|mp4a/);
   });
 
@@ -968,7 +1122,7 @@ test.describe("the editor", () => {
     const other = page.waitForEvent("filechooser");
     await page.getByRole("button", { name: "Add music" }).first().click();
     await (await other).setFiles({ ...wav(16 * 60, 1, 8000), name: "podcast.wav" });
-    await expect(page.getByText("Choose audio between 0.1 and 600 seconds long.")).toBeVisible();
+    await expect(page.getByText("Choose a sound between 0.1 seconds and 10 minutes long.")).toBeVisible();
     const chooser = page.waitForEvent("filechooser");
     await page.getByRole("button", { name: "Add music" }).first().click();
     await (await chooser).setFiles(clicks());

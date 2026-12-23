@@ -58,8 +58,11 @@ export function ExportDialog({ dialog, open, onClose, film, supplies, library, j
   const [found, setFound] = useState<Partial<Record<string, Found>>>({});
   /** Undefined until the browser has answered. */
   const [sound, setSound] = useState<"aac" | "opus" | null>();
-  const [live, setLive] = useState(false);
+  // Nobody should have to find out afterwards that a video has no sound.
+  const [live, setLive] = useState(true);
   const working = job.state === "working";
+  /** The export keeps the film as it was when it began. Whoever has changed it since must not take the old video for the new one. */
+  const told = job.state === "working" || job.state === "done" ? job.film : film;
   const loud = !!film.sound && film.sound.volume > 0;
 
   // Tries a few real frames in every size, one size after the other.
@@ -101,7 +104,7 @@ export function ExportDialog({ dialog, open, onClose, film, supplies, library, j
   const nearest = found[chosen]?.able === false && !record ? presets.filter(({ id }) => found[id]?.able).sort((a, b) => away(a) - away(b))[0] : undefined;
   const preset = nearest ?? presets[wanted];
   const ready = record || found[preset.id]?.able === true;
-  const length = lengthOf(film.shots);
+  const length = lengthOf(told.shots);
 
   return (
     // biome-ignore lint/a11y/useKeyWithClickEvents: Escape closes a dialog without any help
@@ -117,7 +120,7 @@ export function ExportDialog({ dialog, open, onClose, film, supplies, library, j
       <div className="export-head">
         <div>
           <h2 id="export-title">{t("Export video")}</h2>
-          <p data-user-content="">{t("{length}, {format}", { length: seconds(length), format: film.format })}</p>
+          <p data-user-content="">{t("{length}, {format}", { length: seconds(length), format: told.format })}</p>
         </div>
         <button type="button" className="icon-button" aria-label={t("Close")} onClick={() => dialog.current?.close()}>
           <X size={22} aria-hidden="true" />
@@ -130,7 +133,7 @@ export function ExportDialog({ dialog, open, onClose, film, supplies, library, j
 
       {job.state === "working" ? (
         <div className="export-run">
-          <Blocks film={job.film} share={job.share} />
+          <Blocks film={told} share={job.share} />
           <p className="export-count">
             <strong>{t("{count} %", { count: decimal(Math.floor(job.share * 100), 0) })}</strong>
             <span>{job.left === null ? t("Working on the first frames…") : t("about {time} left", { time: duration(job.left) })}</span>
@@ -142,7 +145,7 @@ export function ExportDialog({ dialog, open, onClose, film, supplies, library, j
         </div>
       ) : job.state === "done" ? (
         <div className="export-run">
-          <Blocks film={film} share={1} />
+          <Blocks film={told} share={1} />
           <p className="export-count">
             <strong>{t("Saved")}</strong>
             <span data-user-content="">{job.name}</span>

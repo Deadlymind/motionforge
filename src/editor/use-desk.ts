@@ -4,7 +4,7 @@ import { useCallback } from "react";
 import { aimedCamera, changeCamera, filmOf, insertShots, titleCard } from "@/film/edit";
 import { showpiece } from "@/film/paint";
 import { isSample, sampleFilm } from "@/film/sample";
-import { duplicate, everyBeats, fitToBeats, lengthOf, mostShots, nearest, remove, reorder, setLength, shortest, splitAt, startsOf } from "@/film/schedule";
+import { duplicate, everyBeats, fitToBeats, lengthOf, mostShots, nearest, reachOf, remove, reorder, setLength, shortest, splitAt, startsOf } from "@/film/schedule";
 import type { Film } from "@/film/types";
 import { plural, t } from "@/i18n";
 import { toast } from "@/kit";
@@ -38,7 +38,7 @@ type Needs = Pick<Desk, "shown" | "index" | "supplies" | "snap" | "setSnap"> & {
 export function useDesk({ filing, files, soundtrack, player, shown, index, supplies, snap, setSnap, write, setAiming, announce }: Needs): Desk {
   const { film, attempt, tell, forget } = filing;
   const { set } = filing.history;
-  const { beats } = soundtrack;
+  const { beats, beatsUntil, ...music } = soundtrack;
   const shot = film.shots[index];
   const edit = useCallback((change: (film: Film) => Film, label?: string) => set((now) => change(now), label), [set]);
 
@@ -54,7 +54,10 @@ export function useDesk({ filing, files, soundtrack, player, shown, index, suppl
     visit(player, next, to);
     announce(message);
   };
-  const fitWith = (shots: Film["shots"] | null) => {
+  /** Puts the cuts on beats, `count` of them in every shot, or each on the nearest one. */
+  const fitWith = (count?: number) => {
+    const known = beatsUntil(reachOf(film.shots, count));
+    const shots = count ? everyBeats(film.shots, known, count) : fitToBeats(film.shots, known);
     if (!shots) {
       toast.error(t("There is no beat to fit to. Add music with a steady beat."), { id: "beat" });
       return;
@@ -62,7 +65,10 @@ export function useDesk({ filing, files, soundtrack, player, shown, index, suppl
     const next = { ...film, shots };
     attempt(next, "done");
     visit(player, next, index);
-    tell("beat", shots.length === 1 ? t("The film ends on a beat.") : plural(shots.length - 1, "{count} cut is on the beat.", "All {count} cuts are on the beat."));
+    const cuts = startsOf(shots).slice(1);
+    // A shot has its longest length, and some music is silent for longer than that.
+    const hits = cuts.filter((cut) => nearest(known, cut, 0.03) !== undefined).length;
+    tell("beat", !cuts.length ? t("The film ends on a beat.") : hits < cuts.length ? plural(hits, "{count} of {all} cuts on a beat", "{count} of {all} cuts on a beat", { all: cuts.length }) : plural(hits, "{count} cut is on the beat.", "All {count} cuts are on the beat."));
   };
 
   return {
@@ -71,7 +77,8 @@ export function useDesk({ filing, files, soundtrack, player, shown, index, suppl
     index,
     shot,
     supplies,
-    ...soundtrack,
+    ...music,
+    beats,
     snap,
     setSnap,
     edit,
@@ -128,8 +135,8 @@ export function useDesk({ filing, files, soundtrack, player, shown, index, suppl
       const to = index + by;
       if (to >= 0 && to < film.shots.length) setShots(reorder(film.shots, index, to), to, t("The shot is now number {number}.", { number: to + 1 }));
     },
-    fit: () => fitWith(fitToBeats(film.shots, beats)),
-    every: (count) => fitWith(everyBeats(film.shots, beats, count)),
+    fit: () => fitWith(),
+    every: fitWith,
     addPictures: files.addPictures,
     replacePicture: files.replacePicture,
     addSound: files.addSound,

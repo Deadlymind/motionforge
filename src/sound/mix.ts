@@ -53,9 +53,9 @@ export function startSound(context: BaseAudioContext, buffer: AudioBuffer, mix: 
   };
 }
 
-/** The whole soundtrack of a film, rendered faster than it plays. */
-export function renderSound(buffer: AudioBuffer, mix: Mix, filmLength: number, rate = 48_000): Promise<AudioBuffer> {
-  const context = new OfflineAudioContext(2, Math.max(1, Math.round(filmLength * rate)), rate);
-  startSound(context, buffer, mix, filmLength, 0, 0);
+/** The soundtrack of a film between two of its moments, rendered faster than it plays. */
+export function renderSound(buffer: AudioBuffer, mix: Mix, filmLength: number, rate: number, from: number, until: number): Promise<AudioBuffer> {
+  const context = new OfflineAudioContext(2, Math.max(1, Math.round(until * rate) - Math.round(from * rate)), rate);
+  startSound(context, buffer, mix, filmLength, 0, from);
   return context.startRendering();
 }

@@ -51,6 +51,8 @@ export type Picture = { sample: number } | { media: string } | null;
 
 export type Shot = {
   id: string;
+  /** After a split: which part of the one shot this was, 0 to 1. Its backdrop goes on from there, and its way in keeps its pace. */
+  part?: readonly [number, number];
   picture: Picture;
   /** The name of the file, for people. */
   name: string;
@@ -67,6 +69,8 @@ export type Shot = {
   enter?: Transition;
   /** Without it, the film's own backdrop. */
   backdrop?: Backdrop;
+  /** Without it, the film's own frame. A logo with a see-through ground stands free. */
+  frame?: Frame;
 };
 
 export type Look = {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { changeText, filmOf, insertShots, plainLook, runOf, titleCard } from "./edit";
 import { sampleFilm } from "./sample";
-import { beatsInFilm, cue, duplicate, everyBeats, fitToBeats, keepLength, lengthOf, longest, mostShots, moveCut, nearest, remove, reorder, setLength, shortest, splitAt, startsOf } from "./schedule";
+import { beatsInFilm, cue, duplicate, everyBeats, fitToBeats, keepLength, lengthOf, longest, momentOf, mostShots, moveCut, nearest, reachOf, remove, reorder, setLength, shortest, splitAt, startsOf } from "./schedule";
 import type { Shot } from "./types";
 
 const shots = (...lengths: number[]): Shot[] => lengths.map((seconds, index) => ({ ...titleCard(`Shot ${index + 1}`), id: String(index), seconds }));
@@ -92,6 +92,35 @@ describe("beats", () => {
     expect(lengths(fitToBeats(shots(9.1, 9.1), beats))).toEqual([9, 9]);
     expect(fitToBeats(shots(1), [])).toBeNull();
   });
+  it("carry every cut, also where a track begins again and far beyond its end", () => {
+    const steady = (tempo: number, end: number) => Array.from({ length: Math.ceil((end * tempo) / 60) }, (_, index) => Math.round((index * 60_000) / tempo) / 1000);
+    const film = shots(2.5, 3, 0.5, 0.5, 0.5, 0.5, 3, 2.5, 3);
+    const many = shots(...Array.from({ length: mostShots }, () => 0.2));
+    // At the seam of the short ones two beats stand 0.05 or 0.1 seconds apart.
+    for (const [tempo, track] of [
+      [120, 3.05],
+      [120, 8.1],
+      [97, 4],
+      [208, 1.9],
+      [66, 200],
+    ])
+      for (const list of [film, many])
+        for (const count of [0, 1, 2, 4]) {
+          const known = beatsInFilm(steady(tempo, track), track, 0.4, reachOf(list, count || 1));
+          const fitted = (count ? everyBeats(list, known, count) : fitToBeats(list, known)) ?? [];
+          const cuts = [...startsOf(fitted).slice(1), lengthOf(fitted)];
+          expect(cuts.filter((cut) => !known.includes(cut))).toEqual([]);
+          expect(Math.min(...fitted.map(({ seconds }) => seconds))).toBeGreaterThanOrEqual(shortest);
+        }
+  });
+  it("go on at their own pace when nobody knows more of them", () => {
+    // 90 a minute, written with three decimals: the last gap alone would be 0.666 or 0.667.
+    const known = Array.from({ length: 12 }, (_, index) => Math.round((index * 2000) / 3) / 1000);
+    const cuts = startsOf(everyBeats(shots(...Array.from({ length: 40 }, () => 1)), known, 4) ?? []);
+    cuts.forEach((cut, index) => {
+      expect(Math.abs(cut - (index * 8) / 3)).toBeLessThan(0.02);
+    });
+  });
   it("give every shot the same number of them", () => {
     expect(lengths(everyBeats(shots(3, 1, 2), beats, 2))).toEqual([1, 1, 1]);
     // Music that begins late moves the first cut, not the others.
@@ -125,6 +154,19 @@ describe("headlines", () => {
     // Another style does not make a sample headline one's own.
     expect(changeText(film, beat, { style: "Label" }, false).shots[beat].textKey).toBe("Cut on the beat");
   });
+});
+
+it("a shot begins on the frame of the video that is closest to its cut", () => {
+  const first = (cut: number, rate: number) => Array.from({ length: rate * 2 }, (_, frame) => momentOf([0, cut], frame, rate)).findIndex((time) => time >= cut);
+  // Two thirds of a second are 0.667 here, a hair after frame 20.
+  expect(first(0.667, 30)).toBe(20);
+  expect(first(0.567, 30)).toBe(17);
+  expect(first(0.584, 30)).toBe(18);
+  expect(first(0.5, 30)).toBe(15);
+  expect(first(0.667, 60)).toBe(40);
+  for (let cut = 0.2; cut < 1.9; cut += 0.0137) for (const rate of [30, 60]) expect(Math.abs(first(cut, rate) / rate - cut)).toBeLessThanOrEqual(0.5 / rate + 1e-9);
+  // All other frames show their own moment.
+  expect(momentOf([0, 0.667], 7, 30)).toBe(7 / 30);
 });
 
 it("the look of the film can take over in every shot", () => {

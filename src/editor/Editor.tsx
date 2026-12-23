@@ -96,6 +96,8 @@ export function Editor({ song }: { song: SongFacts }) {
   const zoomBy = (factor: number) => setScale(within(measured.current * factor));
   const openExport = () => {
     player.pause();
+    // The last video is of a film that looks different now.
+    if (job.state === "done" && job.film !== shown) forgetJob();
     setExporting(true);
     dialog.current?.showModal();
   };

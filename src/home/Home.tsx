@@ -114,7 +114,7 @@ export function Home({ song }: { song: SongFacts }) {
         try {
           const id = await library.addPicture(file);
           const size = library.small(id);
-          added.push({ id, name: file.name, ...(size ? kindOf(size) : { tall: false, long: false }) });
+          added.push({ id, name: file.name, ...(size ? kindOf(size) : { tall: false, long: false }), free: library.free(id) });
         } catch (error) {
           bad.push({ name: file.name, why: explain(error) });
         }
@@ -131,8 +131,8 @@ export function Home({ song }: { song: SongFacts }) {
         look: { ...before.look, frame: standing ? "Phone" : before.look.frame },
         shots: before.shots.map((shot, index) => {
           const slot = added.length <= samples && shot.picture && "sample" in shot.picture ? shot.picture.sample : index;
-          const { id, name, long } = added[slot % added.length];
-          return { ...shot, picture: { media: id }, name, page: long ? wholePage : undefined };
+          const { id, name, long, free } = added[slot % added.length];
+          return { ...shot, picture: { media: id }, name, page: long ? wholePage : undefined, frame: free ? ("Plain" as const) : undefined };
         }),
       });
       player.seek(0);
@@ -148,8 +148,8 @@ export function Home({ song }: { song: SongFacts }) {
               ...now,
               look: { ...now.look, frame: before.look.frame },
               shots: now.shots.map((shot, index) => {
-                const { picture, name, page } = before.shots[index];
-                return { ...shot, picture, name, page };
+                const { picture, name, page, frame } = before.shots[index];
+                return { ...shot, picture, name, page, frame };
               }),
             };
             setFilm(next);

@@ -3,16 +3,16 @@
 import { type Colours, coloursOf, type Context, luminance, paintBackdrop, readHex } from "./backdrop";
 import { centre, intrusion, type Look as CameraLook, lookAt, seenAt, spotOf } from "./camera";
 import { footageSize, footageSizeOf, paintFootage, type Words } from "./footage";
-import { frameSize, type Layout, layoutOf, plateAir } from "./layout";
+import { frameSize, type Layout, layoutOf, plateAir, shapeOf } from "./layout";
 import { forgetWidths, rulerFor, setAt, setFont, type Typefaces } from "./lettering";
 import { pageAt } from "./page";
 import { handAt, paintHand } from "./pointer";
-import { cue, startsOf } from "./schedule";
+import { cue, startsOf, wholeOf } from "./schedule";
 import { directionOf } from "./text";
 import { type Backdrop, clamp, type Film, type Frame, mix, type Shot, type TextStyle } from "./types";
 
-/** A picture ready to draw. Its size is that of the file, the image may be a smaller copy. */
-export type Still = { image: ImageBitmap; width: number; height: number };
+/** A picture ready to draw. Its size is that of the file, the image may be a smaller copy. `clear` says that one can see through parts of it. */
+export type Still = { image: ImageBitmap; width: number; height: number; clear: boolean };
 /** What the painter needs besides the film itself. */
 export type Supplies = {
   faces: Typefaces;
@@ -36,15 +36,18 @@ function sizeOf(shot: Shot, supplies: Supplies): { width: number; height: number
   return supplies.picture(shot.picture.media) ?? footageSize;
 }
 
+const frameOf = (film: Film, shot: Shot): Frame => shot.frame ?? film.look.frame;
+
 export function layoutFor(c: Context, film: Film, shot: Shot, ratio: number, supplies: Supplies): Layout {
   const size = sizeOf(shot, supplies);
-  // A page may be of any length, but a whole picture has to stay visible.
-  const picture = size ? clamp(size.width / size.height, shot.page ? 0.005 : 0.1, 10) : null;
+  const frame = frameOf(film, shot);
+  // Every picture keeps its shape. Only a stripe that nobody could see is wider here than it is, and then cropped.
+  const picture = size ? clamp(size.width / size.height, shot.page ? 0.005 : 0.01, 100) : null;
   const text = shot.text.trim();
-  const key = [ratio.toFixed(4), shot.style, shot.place, picture?.toFixed(4), film.look.frame, shot.page ? "window" : "", text].join("|");
+  const key = [ratio.toFixed(4), shot.style, shot.place, picture?.toFixed(4), frame, shot.page ? "window" : "", text].join("|");
   const known = layouts.get(key);
   if (known) return known;
-  const layout = layoutOf(ratio, { text, style: shot.style, place: shot.place, picture, window: !!shot.page, frame: film.look.frame }, rulerFor(c, shot.style, text, supplies.faces));
+  const layout = layoutOf(ratio, { text, style: shot.style, place: shot.place, picture, window: !!shot.page, frame }, rulerFor(c, shot.style, text, supplies.faces));
   if (layouts.size > 400) layouts.clear();
   layouts.set(key, layout);
   return layout;
@@ -114,7 +117,7 @@ function mount(c: Context, width: number, height: number, rim: number, frame: Fr
 }
 
 /** `scrolled` is where a page stands behind its window, 0 to 1. */
-function paintPicture(c: Context, layout: Layout, look: CameraLook, scrolled: number, shot: Shot, film: Film, colours: Colours, supplies: Supplies): void {
+function paintPicture(c: Context, layout: Layout, look: CameraLook, scrolled: number, shot: Shot, frame: Frame, colours: Colours, supplies: Supplies): void {
   const { picture, stage, rim } = layout;
   const middle = centre(layout, look.zoom);
   c.save();
@@ -129,7 +132,7 @@ function paintPicture(c: Context, layout: Layout, look: CameraLook, scrolled: nu
   c.rotate(look.turn);
   c.scale(look.zoom, look.zoom);
   c.translate(-look.x * picture.width, -look.y * picture.height);
-  mount(c, picture.width, picture.height, rim, film.look.frame, colours, clamp((1.2 - look.zoom) / 0.15));
+  mount(c, picture.width, picture.height, rim, frame, colours, clamp((1.2 - look.zoom) / 0.15));
   c.clip();
   const media = shot.picture && "media" in shot.picture ? shot.picture.media : null;
   if (media === null) {
@@ -142,11 +145,18 @@ function paintPicture(c: Context, layout: Layout, look: CameraLook, scrolled: nu
     const still = supplies.picture(media);
     if (still) {
       const { image } = still;
-      // Of a page only the part behind the window.
-      const seen = picture.height / layout.page;
+      // Behind a picture with holes there is a page, and pages are white.
+      if (still.clear && frame !== "Plain") {
+        c.fillStyle = "#ffffff";
+        c.fillRect(0, 0, picture.width, picture.height);
+      }
+      // Of a page only the part behind the window, of the thinnest stripes only their middle.
+      const squeezed = (still.width / still.height) * (layout.page / picture.width);
+      const across = Math.min(1, 1 / squeezed);
+      const seen = Math.min(1, squeezed) * (picture.height / layout.page);
       c.imageSmoothingEnabled = true;
       c.imageSmoothingQuality = "high";
-      c.drawImage(image, 0, image.height * (1 - seen) * scrolled, image.width, image.height * seen, 0, 0, picture.width, picture.height);
+      c.drawImage(image, (image.width * (1 - across)) / 2, image.height * (1 - seen) * scrolled, image.width * across, image.height * seen, 0, 0, picture.width, picture.height);
     } else {
       c.fillStyle = "#8b9095";
       c.fillRect(0, 0, picture.width, picture.height);
@@ -269,12 +279,14 @@ function paintShot(c: Context, ratio: number, film: Film, index: number, elapsed
   const backdrop: Backdrop = shot.backdrop ?? film.look.backdrop;
   const colours = coloursOf(backdrop);
   const layout = layoutFor(c, film, shot, ratio, supplies);
-  paintBackdrop(c, frame.width, frame.height, backdrop, progress, elapsed);
+  const held = frameOf(film, shot);
+  const [start, end] = shot.part ?? [0, 1];
+  paintBackdrop(c, frame.width, frame.height, backdrop, mix(start, end, progress), elapsed + start * wholeOf(shot));
   if (shot.picture) {
     const look = flat ? { x: 0.5, y: 0.5, zoom: 1, turn: 0 } : lookAt(shot.camera, film.look.energy, progress, layout);
     // Whoever points at the picture points at the page as it is when the camera arrives.
-    paintPicture(c, layout, look, shot.page ? pageAt(shot.page, shot.camera, flat ? 1 : progress) : 0, shot, film, colours, supplies);
-    if (!flat) paintPointer(c, layout, look, shot, film.look.frame, colours, progress);
+    paintPicture(c, layout, look, shot.page ? pageAt(shot.page, shot.camera, flat ? 1 : progress) : 0, shot, held, colours, supplies);
+    if (!flat) paintPointer(c, layout, look, shot, held, colours, progress);
   }
   paintText(c, layout, shot.style, shot.picture !== null && shot.place === "Over", colours, supplies.faces, flat ? 60 : headlineTime(film, index, elapsed));
   paintBrand(c, frame, film.look.brand, colours, supplies.faces);
@@ -295,7 +307,10 @@ function layerFor(c: Context, width: number, height: number): CanvasRenderingCon
 function entering(film: Film, index: number, elapsed: number): { enter: "Cut" | "Dissolve" | "Slide" | "Wipe"; amount: number } {
   const shot = film.shots[index];
   const enter = index ? (shot.enter ?? film.look.transition) : "Cut";
-  const amount = enter === "Cut" ? 1 : clamp(elapsed / Math.min(film.look.blend, shot.seconds / 2));
+  // The first part of a split shot comes in as the whole one did, as long as it lasts.
+  const [start, end] = shot.part ?? [0, 1];
+  const most = start === 0 && end < 1 ? Math.min(shot.seconds, wholeOf(shot) / 2) : shot.seconds / 2;
+  const amount = enter === "Cut" ? 1 : clamp(elapsed / Math.min(film.look.blend, most));
   return { enter, amount };
 }
 
@@ -309,13 +324,14 @@ export function showpiece(film: Film, index: number): number {
 
 /** Paints the film at `time` into a frame of this many pixels, from the origin of the context. */
 export function paintFilm(c: Context, width: number, height: number, time: number, film: Film, supplies: Supplies, options: PaintOptions = {}): void {
-  const ratio = width / height;
+  const ratio = shapeOf(film.format, width, height);
   const frame = frameSize(ratio);
   const { index, elapsed } = cue(film.shots, time);
   const { enter, amount } = options.flat ? { enter: "Cut", amount: 1 } : entering(film, index, elapsed);
-  const scale = width / frame.width;
+  // The same, apart from the last fraction of a pixel.
+  const scale = { x: width / frame.width, y: height / frame.height };
   c.save();
-  c.scale(scale, scale);
+  c.scale(scale.x, scale.y);
   c.beginPath();
   c.rect(0, 0, frame.width, frame.height);
   c.clip();
@@ -354,7 +370,7 @@ export function paintFilm(c: Context, width: number, height: number, time: numbe
     const layer = layerFor(c, Math.round(width), Math.round(height));
     if (layer) {
       layer.save();
-      layer.scale(scale, scale);
+      layer.scale(scale.x, scale.y);
       paintShot(layer, ratio, film, index, elapsed, supplies);
       layer.restore();
       c.globalAlpha = amount;

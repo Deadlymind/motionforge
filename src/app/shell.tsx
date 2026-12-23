@@ -4,6 +4,7 @@ import { Menu, Moon, Sun, X } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { ThemeProvider, useTheme } from "next-themes";
 import { type ReactNode, useRef } from "react";
+import { DesignSwitch } from "@/design/DesignSwitch";
 import { Kit, LoadoutButton } from "@/kit";
 import { LanguageMenu } from "./language";
 import { pages, product } from "./product";
@@ -31,18 +32,19 @@ function Header() {
     <>
       <header className="top">
         <a href="/" className="top-name" translate="no" aria-current={here === "/" ? "page" : undefined}>
-          <img src="/icon.svg" alt="" width={30} height={30} />
+          <img src="/kit/icons/motionforge.svg" alt="" width={30} height={30} />
           {product.name}
         </a>
         <nav className="top-pages" aria-label="Pages">
           {links.slice(0, 3)}
         </nav>
         <div className="top-tools">
+          <DesignSwitch here="new" />
+          <LanguageMenu />
+          <ThemeButton />
           <button type="button" className="icon-button top-menu" aria-label="Menu" aria-haspopup="dialog" onClick={() => menu.current?.showModal()}>
             <Menu size={22} aria-hidden="true" />
           </button>
-          <LanguageMenu />
-          <ThemeButton />
           <LoadoutButton />
         </div>
       </header>
@@ -66,6 +68,7 @@ function Header() {
             Home
           </a>
           {links}
+          <DesignSwitch here="new" row />
         </nav>
       </dialog>
     </>

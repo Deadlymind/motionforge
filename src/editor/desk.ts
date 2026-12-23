@@ -3,6 +3,7 @@
 import type { Supplies } from "@/film/paint";
 import type { Film, Shot } from "@/film/types";
 import type { Heard, Phase } from "@/player/Timeline";
+import type { Rhythm } from "@/sound/beat";
 import type { Track } from "@/sound/tracks";
 
 export type Desk = {
@@ -18,7 +19,8 @@ export type Desk = {
   track: Track | null;
   /** The music cannot be found or read any more. */
   lost: boolean;
-  tempo: number | null;
+  /** How fast the music goes. */
+  speed: Pick<Rhythm, "tempo" | "range"> | null;
   /** Moments of the film on which a beat falls. */
   beats: readonly number[];
   snap: boolean;

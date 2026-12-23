@@ -4,7 +4,7 @@
 // to stay in front, so it waits while the tab is hidden.
 import { MediaError } from "@/film/media-error";
 import { paintFilm, type Supplies } from "@/film/paint";
-import { lengthOf } from "@/film/schedule";
+import { cue, lengthOf } from "@/film/schedule";
 import type { Film } from "@/film/types";
 import { type Library, mediaOf } from "@/player/library";
 import { startSound } from "@/sound/mix";
@@ -18,9 +18,12 @@ export function recordingType(): string | null {
   return types.find((type) => MediaRecorder.isTypeSupported(type)) ?? null;
 }
 
-type Job = { film: Film; supplies: Supplies; library: Library; track: AudioBuffer | null; preset: Preset; signal: AbortSignal; onProgress: (progress: Progress) => void };
+/** The last picture stands still for this long, in seconds, until it and the end of the sound have arrived in the recording. */
+const rest = 0.1;
 
-export async function recordFilm({ film, supplies, library, track, preset, signal, onProgress }: Job): Promise<Rendered> {
+type Job = { film: Film; supplies: Supplies; library: Library; track: AudioBuffer | null; preset: Preset; signal: AbortSignal; onProgress: (progress: Progress) => void; /** The clock of the recording. Some browsers only let it run when it was made during a click. */ context: AudioContext };
+
+export async function recordFilm({ film, supplies, library, track, preset, signal, onProgress, context }: Job): Promise<Rendered> {
   const type = recordingType();
   if (!type) throw new MediaError("This browser can neither encode nor record video. Save the project and open it in another browser.");
   const { width, height } = sizeFor(film.format, preset.side);
@@ -29,10 +32,12 @@ export async function recordFilm({ film, supplies, library, track, preset, signa
   canvas.height = height;
   const c = canvas.getContext("2d", { alpha: false });
   if (!c) throw new MediaError("This browser has no memory left for a video of this size. Try a smaller one.");
-  await library.ready(film.shots.length > 12 ? mediaOf({ ...film, shots: film.shots.slice(0, 12) }) : mediaOf(film));
+  /** Opens the pictures of this shot and the next ones, so that nobody sees the small copy of one first. If there is no room for all, the nearest stay. */
+  const prepare = (index: number) => library.ready(mediaOf({ ...film, sound: null, shots: film.shots.slice(Math.max(0, index - 1), index + 4) }).reverse());
+  await prepare(0);
 
   const length = lengthOf(film.shots);
-  const context = new AudioContext();
+  let recorded = 0;
   const stream = canvas.captureStream(preset.rate);
   let voice: { stop: () => void } | undefined;
   const parts: Blob[] = [];
@@ -45,6 +50,8 @@ export async function recordFilm({ film, supplies, library, track, preset, signa
     paintFilm(c, width, height, 0, film, supplies);
     await new Promise<void>((resolve, reject) => {
       let request = 0;
+      let current = 0;
+      const begun = context.currentTime;
       const start = context.currentTime + 0.05;
       const finish = (error?: unknown) => {
         cancelAnimationFrame(request);
@@ -79,10 +86,17 @@ export async function recordFilm({ film, supplies, library, track, preset, signa
       recorder.start(1000);
       if (sounds) voice = startSound(context, track, film.sound as NonNullable<Film["sound"]>, length, start, 0, sink);
       const frame = () => {
-        const time = Math.max(0, context.currentTime - start);
-        paintFilm(c, width, height, Math.min(time, length), film, supplies);
-        onProgress({ done: Math.min(time, length), total: length });
-        if (time >= length) {
+        const time = context.currentTime - start;
+        const shown = Math.min(Math.max(0, time), length);
+        const { index } = cue(film.shots, shown);
+        if (index !== current) {
+          current = index;
+          void prepare(index).catch(() => undefined);
+        }
+        paintFilm(c, width, height, shown, film, supplies);
+        onProgress({ done: shown, total: length });
+        if (time >= length + rest) {
+          recorded = context.currentTime - begun;
           if (recorder.state !== "inactive") recorder.stop();
           return;
         }
@@ -90,13 +104,14 @@ export async function recordFilm({ film, supplies, library, track, preset, signa
       };
       request = requestAnimationFrame(frame);
     });
-    const blob = new Blob(parts, { type: type.split(";")[0] });
-    if (!blob.size) throw new MediaError("The browser returned an empty file. Try another format.");
+    const [kind] = type.split(";");
+    const raw = new Blob(parts, { type: kind });
+    if (!raw.size) throw new MediaError("The browser returned an empty file. Try another format.");
+    const blob = kind === "video/webm" ? await (await import("./webm")).withLength(raw, recorded) : raw;
     return { blob, width, height, sound: sounds ? (type.includes("mp4a") ? "aac" : "opus") : null, soundMissing: false };
   } finally {
     voice?.stop();
     for (const one of stream.getTracks()) one.stop();
-    void context.close().catch(() => undefined);
     canvas.width = 0;
   }
 }

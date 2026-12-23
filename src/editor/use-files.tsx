@@ -13,6 +13,7 @@ import { plural, t } from "@/i18n";
 import { fileName, save, toast, useIntake } from "@/kit";
 import { type LeftOut, tellLeftOut } from "@/player/left-out";
 import type { Library } from "@/player/library";
+import { tempoOf } from "@/player/time";
 import type { Filing } from "./use-film";
 import { usePicker } from "./use-picker";
 
@@ -58,7 +59,7 @@ export function useFiles({ library, film, shown, index, opened, attempt, tell, g
         const size = library.small(id);
         const kind = size ? kindOf(size) : { tall: false, long: false };
         if (kind.tall) tall += 1;
-        good.push({ id, name: file.name, ...kind });
+        good.push({ id, name: file.name, ...kind, free: library.free(id) });
       } catch (error) {
         bad.push({ name: file.name, why: explain(error, "This picture is damaged, or this browser cannot read it.") });
       }
@@ -70,9 +71,9 @@ export function useFiles({ library, film, shown, index, opened, attempt, tell, g
   const listen = async (file: File, alone: boolean): Promise<Film["sound"] | undefined> => {
     try {
       const { id, track } = await library.addSound(file);
-      const { tempo, beats } = track.rhythm;
+      const { rhythm } = track;
       if (alone) {
-        if (beats.length) toast.success(t("{name} plays under your film.", { name: file.name }), { id: "music", description: t("{tempo} beats a minute. The cuts can now follow them.", { tempo: Math.round(tempo ?? 0) }) });
+        if (rhythm.beats.length) toast.success(t("{name} plays under your film.", { name: file.name }), { id: "music", description: t("{tempo} beats a minute. The cuts can now follow them.", { tempo: tempoOf(rhythm) }) });
         else toast.success(t("No steady beat was found in this track."), { id: "music", description: t("You can still place the cuts by hand, next to the waveform.") });
       }
       return { media: id, name: file.name, volume: 80, start: 0, fade: true };
@@ -146,10 +147,13 @@ export function useFiles({ library, film, shown, index, opened, attempt, tell, g
     const { film: now } = latest.current;
     const at = now.shots.findIndex(({ id }) => id === wanted);
     if (!good.length || at < 0) return;
+    const { picture: before, frame } = now.shots[at];
     // A title card that gets a picture moves its words out of the way.
-    const room = now.shots[at].picture ? {} : ({ place: "Above", camera: { move: "Push in" } } as const);
-    const [{ id, name, long }] = good;
-    attempt(changeShot(now, at, { picture: { media: id }, name, page: long ? wholePage : undefined, ...room }), "done");
+    const room = before ? {} : ({ place: "Above", camera: { move: "Push in" } } as const);
+    const [{ id, name, long, free }] = good;
+    // A logo stands free, but the screenshot that takes its place gets the frame of the film again.
+    const loose = !!before && "media" in before && library.free(before.media) && frame === "Plain";
+    attempt(changeShot(now, at, { picture: { media: id }, name, page: long ? wholePage : undefined, frame: free ? "Plain" : loose ? undefined : frame, ...room }), "done");
   };
 
   const saveProject = () => {

@@ -43,8 +43,8 @@ export function aimedCamera(film: Film, { camera }: Shot): Aimed {
   return { move: "Aimed", from: rest, to: { ...rest, zoom: usualZoom }, ...(pointer ? { pointer } : {}) };
 }
 
-/** A picture that has just come in. */
-export type Found = { id: string; name: string; tall: boolean; long: boolean };
+/** A picture that has just come in. `free`: its ground is see-through, as that of a logo. */
+export type Found = { id: string; name: string; tall: boolean; long: boolean; free: boolean };
 /** The camera does something else in each new shot, so that ten screenshots do not move like one. */
 const travels: Camera[] = [{ move: "Push in" }, { move: "Pan right" }, { move: "Pull back" }, { move: "Drift" }, { move: "Pan left" }];
 /** Five beats of the built-in soundtrack. */
@@ -52,7 +52,7 @@ const usual = 2.5;
 /** A page that moves up is enough to look at, and takes a little longer. */
 const scrolling: Pick<Shot, "camera" | "page" | "seconds"> = { camera: { move: "Static" }, page: wholePage, seconds: 4 };
 
-export const shotOf = ({ id, name, long }: Found, order: number): Shot => ({
+export const shotOf = ({ id, name, long, free }: Found, order: number): Shot => ({
   id: newId(),
   picture: { media: id },
   name,
@@ -60,6 +60,7 @@ export const shotOf = ({ id, name, long }: Found, order: number): Shot => ({
   style: "Poster",
   place: "Above",
   ...(long ? scrolling : { camera: travels[order % travels.length], seconds: usual }),
+  ...(free ? { frame: "Plain" } : {}),
 });
 export const titleCard = (text: string): Shot => ({ id: newId(), picture: null, name: "", text, style: "Poster", place: "Over", camera: { move: "Static" }, seconds: usual });
 
@@ -84,4 +85,4 @@ export function insertShots(film: Film, after: number, shots: readonly Shot[]): 
 }
 
 /** Takes away what single shots do differently, so that the look of the film counts everywhere. */
-export const plainLook = (film: Film): Film => ({ ...film, shots: film.shots.map(({ backdrop: _, enter: __, ...shot }) => shot) });
+export const plainLook = (film: Film): Film => ({ ...film, shots: film.shots.map(({ backdrop: _, enter: __, frame: ___, ...shot }) => shot) });

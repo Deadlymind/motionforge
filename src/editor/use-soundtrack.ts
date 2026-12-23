@@ -1,7 +1,7 @@
 "use client";
 // The music under the film: its sound for the player, its outline and its beats
 // for the timeline.
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { explain } from "@/film/media-error";
 import { beatsInFilm, longest } from "@/film/schedule";
 import type { Film } from "@/film/types";
@@ -10,6 +10,7 @@ import { toast } from "@/kit";
 import type { Library } from "@/player/library";
 import type { Player } from "@/player/player";
 import type { Heard } from "@/player/Timeline";
+import type { Rhythm } from "@/sound/beat";
 import type { SongFacts } from "@/sound/facts";
 import { builtInLength, type Track } from "@/sound/tracks";
 
@@ -19,9 +20,12 @@ export type Soundtrack = {
   /** The file is gone from this browser, or it cannot be read. */
   lost: boolean;
   heard: Heard | null;
-  tempo: number | null;
+  /** How fast the music goes, or null while nobody knows. */
+  speed: Pick<Rhythm, "tempo" | "range"> | null;
   /** Moments of the film on which a beat falls. */
   beats: readonly number[];
+  /** The same until any other moment, for a film that is about to become longer. */
+  beatsUntil: (end: number) => readonly number[];
 };
 
 export function useSoundtrack({ film, length, library, player, song, booted }: { film: Film; length: number; library: Library; player: Player; song: SongFacts; booted: boolean }): Soundtrack {
@@ -56,10 +60,11 @@ export function useSoundtrack({ film, length, library, player, song, booted }: {
   const facts = track ?? (media === null ? { peaks: song.peaks, rhythm: song } : null);
   const rhythm = facts?.rhythm.beats;
   const trackLength = track?.buffer.duration ?? builtInLength;
+  const beatsUntil = useCallback((end: number) => (rhythm ? beatsInFilm(rhythm, trackLength, start, end) : []), [rhythm, trackLength, start]);
   // A little beyond the end, for a last shot that is being made longer.
-  const beats = useMemo(() => (rhythm ? beatsInFilm(rhythm, trackLength, start, length + longest) : []), [rhythm, trackLength, start, length]);
+  const beats = useMemo(() => beatsUntil(length + longest), [beatsUntil, length]);
   const name = film.sound?.name ?? "";
   const peaks = facts?.peaks;
   const heard = useMemo(() => (peaks ? { name, peaks, beats } : null), [peaks, name, beats]);
-  return { track, lost, heard, tempo: facts?.rhythm.tempo ?? null, beats };
+  return { track, lost, heard, speed: facts?.rhythm ?? null, beats, beatsUntil };
 }

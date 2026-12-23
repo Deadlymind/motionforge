@@ -6,13 +6,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Heading } from "@/app/Heading";
 import { explain } from "@/film/media-error";
 import type { Supplies } from "@/film/paint";
-import { beatsInFilm, fitToBeats, lengthOf, startsOf } from "@/film/schedule";
+import { beatsInFilm, fitToBeats, lengthOf, reachOf, startsOf } from "@/film/schedule";
 import type { BackdropName, Film, Shot } from "@/film/types";
 import { plural, t } from "@/i18n";
 import { toast } from "@/kit";
 import { Screen } from "@/player/Screen";
 import { Timeline } from "@/player/Timeline";
-import { decimal } from "@/player/time";
+import { tempoOf } from "@/player/time";
 import { usePlayer, usePlaying, useVisible } from "@/player/use-player";
 import type { SongFacts } from "@/sound/facts";
 import { builtInTrack, openTrack, type Track } from "@/sound/tracks";
@@ -43,9 +43,8 @@ export function Beat({ song, supplies, onPlay }: { song: SongFacts; supplies: Su
   const [reading, setReading] = useState(false);
   const [starting, setStarting] = useState(false);
   const field = useRef<HTMLInputElement>(null);
-  const roughLength = lengthOf(rough.map((seconds) => ({ seconds })));
 
-  const heardBeats = useMemo(() => (own ? beatsInFilm(own.track.rhythm.beats, own.track.buffer.duration, 0, roughLength + 4) : song.beats), [own, song, roughLength]);
+  const heardBeats = useMemo(() => (own ? beatsInFilm(own.track.rhythm.beats, own.track.buffer.duration, 0, reachOf(shots)) : song.beats), [own, song]);
   const film = useMemo<Film>(
     () => ({
       title: "",
@@ -117,7 +116,6 @@ export function Beat({ song, supplies, onPlay }: { song: SongFacts; supplies: Su
 
   const cuts = startsOf(film.shots).slice(1);
   const hits = cuts.filter((cut) => near(cut, heardBeats)).length;
-  const tempo = own ? own.track.rhythm.tempo : song.tempo;
 
   return (
     <section ref={place} className="beat" aria-labelledby="beat-title">
@@ -163,7 +161,7 @@ export function Beat({ song, supplies, onPlay }: { song: SongFacts; supplies: Su
         </div>
         <p className="beat-facts" aria-live="polite">
           {own ? <strong data-user-content="">{own.name}</strong> : null}
-          <span>{t("{tempo} beats a minute", { tempo: decimal(tempo ?? 0, 0) })}</span>
+          <span>{t("{tempo} beats a minute", { tempo: tempoOf(own?.track.rhythm ?? song) })}</span>
           <span>{plural(hits, "{count} of {all} cuts on a beat", "{count} of {all} cuts on a beat", { all: cuts.length })}</span>
         </p>
       </div>

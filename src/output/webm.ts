@@ -29,6 +29,53 @@ function float(id: number, value: number): Bytes {
   return element(id, out);
 }
 
+/** The number of an element and where its content begins and ends. No end means that nobody knew it when the file was begun. */
+function readElement(view: DataView, at: number): { id: number; body: number; end: number | undefined } {
+  const widthAt = (place: number): number => Math.clz32(view.getUint8(place)) - 23;
+  const idWidth = widthAt(at);
+  let id = 0;
+  for (let step = 0; step < idWidth; step += 1) id = id * 256 + view.getUint8(at + step);
+  const width = widthAt(at + idWidth);
+  let size = view.getUint8(at + idWidth) & (0xff >> width);
+  let open = size === 0xff >> width;
+  for (let step = 1; step < width; step += 1) {
+    const byte = view.getUint8(at + idWidth + step);
+    open &&= byte === 0xff;
+    size = size * 256 + byte;
+  }
+  const body = at + idWidth + width;
+  return { id, body, end: open ? undefined : body + size };
+}
+
+/**
+ * Browsers write a recording while it runs, so its beginning does not say how long it became. Players then show no
+ * length and cannot jump. This writes it in. A file that looks different from what is expected stays as it is.
+ */
+export async function withLength(file: Blob, seconds: number): Promise<Blob> {
+  try {
+    const front = new Uint8Array(await file.slice(0, 4096).arrayBuffer());
+    const view = new DataView(front.buffer);
+    const head = readElement(view, 0);
+    if (head.id !== 0x1a45dfa3 || head.end === undefined) return file;
+    const segment = readElement(view, head.end);
+    // Only while its size is open can something be added inside, and only the very first part can move nothing that is pointed to.
+    if (segment.id !== 0x18538067 || segment.end !== undefined) return file;
+    const info = readElement(view, segment.body);
+    if (info.id !== 0x1549a966 || info.end === undefined) return file;
+    let scale = 1_000_000;
+    const kept: Bytes[] = [];
+    for (let at = info.body; at < info.end; ) {
+      const { id, body, end = info.end } = readElement(view, at);
+      if (id === 0x2ad7b1) scale = front.slice(body, end).reduce((sum, byte) => sum * 256 + byte, 0);
+      if (id !== 0x4489) kept.push(front.slice(at, end));
+      at = end;
+    }
+    return new Blob([front.slice(0, segment.body), element(0x1549a966, ...kept, float(0x4489, (seconds * 1e9) / scale)), file.slice(info.end)], { type: file.type });
+  } catch {
+    return file;
+  }
+}
+
 type Block = { track: number; sample: Sample; time: number };
 const headOf = ({ track, sample, time }: Block, start: number): Bytes => {
   const relative = time - start;

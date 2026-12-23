@@ -24,7 +24,7 @@ The site speaks 20 languages, has a light and a dark theme, and works offline af
 
 ## Privacy
 
-Screenshots, music and videos never leave the device. There is no server behind the site, no analytics and no cookie. The last film is kept in the storage of the browser, and the [privacy page](https://motionforge.deadlymind.com/privacy/) has a button that clears it. A project file contains the original pictures, including what the film does not show.
+Screenshots, music and videos never leave the device. There is no server behind the site and no analytics. The one cookie there is remembers the design if you change it. The last film is kept in the storage of the browser, and the [privacy page](https://motionforge.deadlymind.com/privacy/) has a button that clears it. A project file contains the original pictures, including what the film does not show.
 
 ## How it is built
 
@@ -33,7 +33,7 @@ Next.js with a static export, React and strict TypeScript. There is no video, au
 - **A frame is a function of the film and a moment** (`src/film/paint.ts`). The screen, the strips on the timeline, the small pictures in the panels, the home page and the exported video all call the same one, so a preview cannot differ from its file.
 - **One layout for all sizes** (`src/film/layout.ts`). Words and pictures are placed in units that do not depend on the pixels. A headline is tried in one size after the other, and the largest that fits its place wins, unless a slightly smaller one saves a line. A camera that comes close keeps clear of the headline.
 - **The video is not a screen recording** (`src/output`). WebCodecs encodes frame after frame as fast as the device can, also in a tab in the background, and two small writers put them into MP4 and WebM files. A browser without WebCodecs plays the film once and records it.
-- **The beat** (`src/sound/beat.ts`). A spectrum every few milliseconds, the moments at which many frequencies get louder at once, the distance at which these repeat, and dynamic programming that finds the steadiest chain through them. It runs in a worker.
+- **The beat** (`src/sound/beat.ts`). A spectrum every few milliseconds, the moments at which many frequencies get louder at once, the distance at which these repeat around every second, so that a song may get faster or slower, and dynamic programming that finds the steadiest chain through them. It runs in a worker.
 - **The built-in track is a score, not a file** (`src/sound/song.ts`). Drums, bass and chords are computed note by note in a worker when they are first needed.
 - **The sample pictures are drawn in code** (`src/film/footage.ts`), so they are sharp however close the camera comes.
 

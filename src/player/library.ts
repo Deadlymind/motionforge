@@ -22,7 +22,7 @@ const longestSide = 16_000;
 const room = 220 * 1024 * 1024;
 
 type Kept = { kind: "image" | "audio"; file: File; width?: number; height?: number };
-type Item = Kept & { id: string; small?: ImageBitmap; full?: ImageBitmap; opening?: Promise<void>; used: number; stored: boolean };
+type Item = Kept & Partial<Holes> & { id: string; small?: ImageBitmap; full?: ImageBitmap; opening?: Promise<void>; used: number; stored: boolean };
 
 const mediaKey = (id: string): string => `media:${id}`;
 const indexKey = "media-index";
@@ -38,6 +38,35 @@ async function shrink(source: ImageBitmap, side: number, pixels: number): Promis
   const scale = Math.min(1, side / seen, Math.sqrt(pixels / (width * height)), longestSide / Math.max(width, height));
   if (scale === 1) return createImageBitmap(source);
   return createImageBitmap(source, { resizeWidth: Math.max(1, Math.round(width * scale)), resizeHeight: Math.max(1, Math.round(height * scale)), resizeQuality: "high" });
+}
+
+/** `clear`: one can see through a part of the picture. `free`: through so much of it that it is a logo, or a window with its shadow. */
+type Holes = { clear: boolean; free: boolean };
+/** A look at a small copy is enough. */
+const glance = 96;
+function holesIn(image: ImageBitmap): Holes {
+  const canvas = document.createElement("canvas");
+  canvas.width = glance + 1;
+  canvas.height = glance;
+  const c = canvas.getContext("2d", { willReadFrequently: true });
+  const none: Holes = { clear: false, free: false };
+  if (!c) return none;
+  c.drawImage(image, 0, 0, glance, glance);
+  // The last column is solid. Browsers that hand out noise instead of pixels give themselves away there.
+  c.fillRect(glance, 0, 1, glance);
+  const { data } = c.getImageData(0, 0, glance + 1, glance);
+  let open = 0;
+  let holes = 0;
+  for (let at = 0; at < data.length; at += 4) {
+    const solid = data[at + 3];
+    if ((at / 4) % (glance + 1) === glance) {
+      if (solid !== 255) return none;
+      continue;
+    }
+    if (solid < 250) open += 1;
+    if (solid < 128) holes += 1;
+  }
+  return { clear: open > 0, free: holes > glance ** 2 * 0.03 };
 }
 
 export const mediaOf = (film: Film): string[] => {
@@ -91,14 +120,19 @@ export class Library {
     if (!item?.small) return null;
     item.used = ++this.#clock;
     if (!item.full && !item.opening) void this.#open(item).catch(() => undefined);
-    return { image: item.full ?? item.small, width: item.width ?? item.small.width, height: item.height ?? item.small.height };
+    return { image: item.full ?? item.small, width: item.width ?? item.small.width, height: item.height ?? item.small.height, clear: !!item.clear };
   };
 
   /** The small copy, for thumbnails. */
   small = (id: string): Still | null => {
     const item = this.#items.get(id);
-    return item?.small ? { image: item.small, width: item.width ?? item.small.width, height: item.height ?? item.small.height } : null;
+    return item?.small ? { image: item.small, width: item.width ?? item.small.width, height: item.height ?? item.small.height, clear: !!item.clear } : null;
   };
+
+  /** True for a picture that needs no frame, such as a logo with a see-through ground. */
+  free(id: string): boolean {
+    return !!this.#items.get(id)?.free;
+  }
 
   /** Opens these pictures at full size and waits for them. */
   async ready(ids: readonly string[]): Promise<void> {
@@ -141,7 +175,7 @@ export class Library {
   }
 
   async addPicture(file: File, id = newId()): Promise<string> {
-    if (file.type && !pictureTypes.test(file.type)) throw new MediaError("Choose PNG, JPEG, WebP, AVIF or GIF images.");
+    if (file.type && !pictureTypes.test(file.type)) throw new MediaError("Choose PNG, JPEG, WebP, AVIF, GIF or BMP images.");
     if (file.size > largestPicture) throw new MediaError("Images must be smaller than 35 MB.");
     await this.#read(file, id, false);
     this.#keep(id);
@@ -157,7 +191,8 @@ export class Library {
     }
     try {
       const { width, height } = source;
-      this.#items.set(id, { id, kind: "image", file, width, height, small: await shrink(source, smallSide, smallSide ** 2), used: ++this.#clock, stored });
+      const small = await shrink(source, smallSide, smallSide ** 2);
+      this.#items.set(id, { id, kind: "image", file, width, height, small, ...holesIn(small), used: ++this.#clock, stored });
     } finally {
       source.close();
     }

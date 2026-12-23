@@ -36,6 +36,18 @@ export function cue(shots: readonly Timed[], time: number): Cue {
   throw new RangeError("A film needs at least one shot.");
 }
 
+/** How long the shot was that this one is a part of. Without a split, its own length. */
+export const wholeOf = ({ seconds, part = [0, 1] }: Pick<Shot, "seconds" | "part">): number => seconds / Math.max(0.01, part[1] - part[0]);
+
+/**
+ * The moment of the film that a frame of the video shows. A shot begins on the frame that is closest to its cut, which
+ * may be a moment before it. Otherwise it would be late by up to a whole frame, and off its beat.
+ */
+export function momentOf(starts: readonly number[], frame: number, rate: number): number {
+  const time = frame / rate;
+  return starts.find((start) => start > time && start - time <= 0.5 / rate) ?? time;
+}
+
 export const keepLength = (seconds: number): number => clamp(tidy(Number.isFinite(seconds) ? seconds : shortest), shortest, longest);
 
 const withShot = (shots: readonly Shot[], index: number, change: Partial<Shot>): Shot[] => shots.map((shot, at) => (at === index ? { ...shot, ...change } : shot));
@@ -55,8 +67,9 @@ export function moveCut(shots: readonly Shot[], index: number, time: number): Sh
 }
 
 /**
- * Cuts the shot at this time in two. The film looks the same as before: the
- * camera carries on where it was, and the second half follows with a plain cut.
+ * Cuts the shot at this time in two. The film looks the same as before: camera,
+ * page and backdrop carry on where they were, and the second half follows with
+ * a plain cut. Only a transition that is cut itself has to be over sooner.
  */
 export function splitAt(shots: readonly Shot[], time: number): { shots: Shot[]; index: number } | null {
   if (!shots.length || shots.length >= mostShots) return null;
@@ -65,9 +78,10 @@ export function splitAt(shots: readonly Shot[], time: number): { shots: Shot[]; 
   if (elapsed < shortest || shot.seconds - elapsed < shortest) return null;
   const [first, second] = splitPath(shot.camera, progress);
   const pages = shot.page && splitPath(shot.page, progress);
+  const [before, after] = splitPath(shot, progress);
   const halves: Shot[] = [
-    { ...shot, camera: first, ...(pages ? { page: pages[0] } : {}), seconds: tidy(elapsed) },
-    { ...shot, id: newId(), camera: second, ...(pages ? { page: pages[1] } : {}), seconds: tidy(shot.seconds - tidy(elapsed)), enter: "Cut" },
+    { ...before, camera: first, ...(pages ? { page: pages[0] } : {}), seconds: tidy(elapsed) },
+    { ...after, id: newId(), camera: second, ...(pages ? { page: pages[1] } : {}), seconds: tidy(shot.seconds - tidy(elapsed)), enter: "Cut" },
   ];
   return { shots: [...shots.slice(0, index), ...halves, ...shots.slice(index + 1)], index: index + 1 };
 }
@@ -97,23 +111,31 @@ export function nearest(marks: readonly number[], time: number, within: number):
   return best;
 }
 
-/** The beats a cut can stand on. Past the last one the count goes on at the same pace. */
+/** The beats a cut can stand on. Past the last one the count goes on at the pace of the last few. */
 function countOn(beats: readonly number[], end: number): number[] | null {
   const marks = beats.filter((beat) => beat >= shortest);
   if (marks.length < 2) return null;
-  const pace = Math.max(shortest, marks[marks.length - 1] - marks[marks.length - 2]);
-  while (marks[marks.length - 1] < end) marks.push(tidy(marks[marks.length - 1] + pace));
+  const last = marks[marks.length - 1];
+  const few = Math.min(8, marks.length - 1);
+  const pace = Math.max(shortest, (last - marks[marks.length - 1 - few]) / few);
+  for (let count = 1; last + (count - 1) * pace < end; count += 1) marks.push(tidy(last + count * pace));
   return marks;
 }
+
+/** Until when the beats have to be known so that this many shots can stand on them, `count` beats each. No beat lasts longer than about a second. */
+export const reachOf = (shots: readonly Timed[], count = 1): number => lengthOf(shots) + shots.length * count * 1.2 + longest;
 
 /** Gives every shot the same number of beats. */
 export function everyBeats(shots: readonly Shot[], beats: readonly number[], count: number): Shot[] | null {
   const marks = countOn(beats, shots.length * longest);
   if (!marks) return null;
   let cut = 0;
-  return shots.map((shot, index) => {
-    const at = marks[Math.min(marks.length - 1, (index + 1) * count - 1)];
-    const seconds = keepLength(at - cut);
+  let at = -1;
+  return shots.map((shot) => {
+    at += count;
+    // Where a track begins again, two beats may stand closer together than a shot can be short.
+    while (at < marks.length - 1 && marks[at] < cut + shortest) at += 1;
+    const seconds = keepLength(marks[Math.min(marks.length - 1, at)] - cut);
     cut = tidy(cut + seconds);
     return { ...shot, seconds };
   });
@@ -150,7 +172,10 @@ export function beatsInFilm(beats: readonly number[], track: number, start: numb
   for (let round = 0; round * track - start <= film; round += 1) {
     for (const beat of beats) {
       const at = tidy(round * track + beat - start);
-      if (at >= 0 && at <= film) found.push(at);
+      if (at < 0 || at > film) continue;
+      // The last beat of one round may be the first of the next.
+      if (found.length && at - found[found.length - 1] < shortest / 2) found.pop();
+      found.push(at);
     }
   }
   return found;

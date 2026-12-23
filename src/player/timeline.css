@@ -192,8 +192,7 @@
 
 /* The end of a clip: drag it to change the length. */
 .tl-edge {
-  /* A short clip keeps some room to be clicked itself. */
-  --grip: clamp(12px, 40%, 24px);
+  --grip: clamp(8px, calc(var(--tight) * 0.25), 24px);
   position: absolute;
   z-index: 3;
   top: 0;
@@ -341,7 +340,7 @@
     left: calc(28% - 1px);
   }
   .tl-edge {
-    --grip: 40px;
+    --grip: clamp(24px, calc(var(--tight) * 0.6), 40px);
   }
   .tl-edge::before {
     width: 7px;

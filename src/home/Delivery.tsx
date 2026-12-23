@@ -53,7 +53,7 @@ export function Delivery({ onOpen, leaving }: { onOpen: () => void; leaving: boo
       <dl>
         <div>
           <dt>Pictures</dt>
-          <dd>PNG, JPEG, WebP, AVIF and GIF, up to 35 MB each. A film holds up to 40 shots.</dd>
+          <dd>PNG, JPEG, WebP, AVIF, GIF and BMP, up to 35 MB each. A film holds up to 40 shots.</dd>
         </div>
         <div>
           <dt>Music</dt>

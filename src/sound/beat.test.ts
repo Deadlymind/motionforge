@@ -5,8 +5,10 @@ import { loudest, peaksOf } from "./peaks";
 import { makeSong, song, songLength } from "./song";
 
 const rate = 22_050;
-/** Short bursts at a steady pace, over quiet noise. */
-function clicks(tempo: number, seconds: number, first = 0): Float32Array {
+/** Moments at a steady pace. */
+const steady = (tempo: number, first: number, end: number): number[] => Array.from({ length: Math.ceil(((end - first) * tempo) / 60) }, (_, index) => first + (index * 60) / tempo);
+/** Short bursts at these moments, over quiet noise. */
+function bursts(moments: readonly number[], seconds: number): Float32Array {
   const samples = new Float32Array(rate * seconds);
   let seed = 7;
   const noise = (): number => {
@@ -14,12 +16,13 @@ function clicks(tempo: number, seconds: number, first = 0): Float32Array {
     return seed / 1_073_741_823.5 - 1;
   };
   for (let index = 0; index < samples.length; index += 1) samples[index] = noise() * 0.01;
-  for (let at = first; at < seconds; at += 60 / tempo) {
+  for (const at of moments) {
     const from = Math.round(at * rate);
     for (let index = 0; index < rate * 0.04 && from + index < samples.length; index += 1) samples[from + index] += noise() * 0.8 * Math.exp(-index / (rate * 0.008));
   }
   return samples;
 }
+const clicks = (tempo: number, seconds: number, first = 0): Float32Array => bursts(steady(tempo, first, seconds), seconds);
 const furthest = (beats: readonly number[], tempo: number, first: number): number =>
   Math.max(
     ...beats.map((beat) => {
@@ -27,6 +30,9 @@ const furthest = (beats: readonly number[], tempo: number, first: number): numbe
       return (Math.abs(off - Math.round(off)) * 60) / tempo;
     }),
   );
+
+/** The ones that are nowhere near any of the others. A beat may follow after the last sound. */
+const strays = (some: readonly number[], others: readonly number[]): number[] => some.filter((one) => one < others[others.length - 1] + 0.1 && !others.some((other) => Math.abs(one - other) < 0.033));
 
 describe("finding the beats", () => {
   for (const tempo of [75, 97, 120, 140])
@@ -37,6 +43,45 @@ describe("finding the beats", () => {
       expect(furthest(beats, tempo, 0.31)).toBeLessThan(0.033);
       expect(beats.length).toBeGreaterThan((14 * tempo) / 60 - 4);
     });
+
+  // What someone hears as the beat must not run away when a song gets faster or slower.
+  for (const [before, after] of [
+    [90, 120],
+    [120, 90],
+    [100, 140],
+  ])
+    it(`follows a song from ${before} to ${after} beats a minute`, () => {
+      const first = steady(before, 0.2, 20);
+      const all = [...first, ...steady(after, first[first.length - 1] + 60 / before, 45)];
+      const { beats, range } = findRhythm(bursts(all, 45), rate);
+      expect(strays(beats, all)).toEqual([]);
+      expect(strays(all, beats)).toEqual([]);
+      expect(range).toEqual([Math.min(before, after), Math.max(before, after)]);
+    });
+
+  it("follows a song that gets faster little by little", () => {
+    const all = [0.2];
+    while (all[all.length - 1] < 44) all.push(all[all.length - 1] + 60 / (90 + (30 * all[all.length - 1]) / 45));
+    const { beats } = findRhythm(bursts(all, 45), rate);
+    expect(strays(beats, all)).toEqual([]);
+    expect(strays(all, beats)).toEqual([]);
+  });
+
+  it("says nothing about the range of a steady song", () => {
+    expect("range" in findRhythm(clicks(97, 30, 0.31), rate)).toBe(false);
+  });
+
+  it("does not take a hum or soft chords for a beat", () => {
+    const wave = (frequency: number, time: number): number => Math.sin(2 * Math.PI * frequency * time);
+    const hum = Float32Array.from({ length: rate * 25 }, (_, index) => 0.2 * wave(100, index / rate) + 0.1 * wave(150, index / rate));
+    // A new chord swells up every four seconds.
+    const chords = Float32Array.from({ length: rate * 40 }, (_, index) => {
+      const time = index / rate;
+      const chord = Math.floor(time / 4) % 4;
+      return 0.15 * Math.sin((Math.PI * (time % 4)) / 4) * (wave([220, 196, 174.6, 246.9][chord], time) + wave([196, 174.6, 246.9, 220][chord], time));
+    });
+    for (const sound of [hum, chords]) expect(findRhythm(sound, rate)).toMatchObject({ tempo: null, beats: [] });
+  });
 
   it("finds none where there is none", () => {
     let seed = 3;

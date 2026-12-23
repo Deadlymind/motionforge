@@ -18,8 +18,12 @@ describe("what a picture shows", () => {
     for (const [width, height] of [[1179, 6400], [1290, 8000], [1320, 4000], [1080, 9000]]) expect(kind(width, height)).toEqual({ tall: true, long: true });
   });
   it("gives a page a shot that scrolls, and a screen one that does not", () => {
-    expect(shotOf({ id: "a", name: "page.png", tall: false, long: true }, 0)).toMatchObject({ page: wholePage, camera: still });
-    expect("page" in shotOf({ id: "a", name: "screen.png", tall: false, long: false }, 0)).toBe(false);
+    expect(shotOf({ id: "a", name: "page.png", tall: false, long: true, free: false }, 0)).toMatchObject({ page: wholePage, camera: still });
+    expect("page" in shotOf({ id: "a", name: "screen.png", tall: false, long: false, free: false }, 0)).toBe(false);
+  });
+  it("lets a logo stand free, and leaves the frame of a screenshot to the film", () => {
+    expect(shotOf({ id: "a", name: "logo.png", tall: false, long: false, free: true }, 0).frame).toBe("Plain");
+    expect("frame" in shotOf({ id: "a", name: "screen.png", tall: false, long: false, free: false }, 0)).toBe(false);
   });
 });
 
@@ -57,7 +61,7 @@ describe("the way of a page", () => {
   });
   it("begins and ends where it did when the camera changes, or stops where someone points", () => {
     const [, half] = splitPath(wholePage, 0.5);
-    const film = filmOf([{ ...shotOf({ id: "a", name: "page.png", tall: false, long: true }, 0), page: half }], false);
+    const film = filmOf([{ ...shotOf({ id: "a", name: "page.png", tall: false, long: true, free: false }, 0), page: half }], false);
     const pushed = changeCamera(film, 0, { move: "Push in" }).shots[0];
     expect(pushed.page).toEqual({ from: 0.5, to: 1 });
     expect(changeCamera(film, 0, aimed, 0.62).shots[0]).toMatchObject({ camera: aimed, page: { from: 0.5, to: 0.62 } });

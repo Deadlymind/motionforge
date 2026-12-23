@@ -140,11 +140,11 @@ function leadingOf(style: TextStyle, lines: readonly string[], centred: boolean,
 export const depthOf = (text: string): number => (tallScripts.test(text) ? 0.36 : joinedScripts.test(text) ? 0.12 : 0.2);
 
 export function fitText(text: string, style: TextStyle, room: Room, ruler: Ruler): Lines | null {
-  const paragraphs = text
+  const written = text
     .split("\n")
     .map(piecesOf)
     .filter((pieces) => pieces.length);
-  if (!paragraphs.length) return null;
+  if (!written.length) return null;
   // Most sizes break the lines at the same places.
   const known = new Map<string, number>();
   const leading = (lines: readonly string[]): number => {
@@ -154,6 +154,9 @@ export function fitText(text: string, style: TextStyle, room: Room, ruler: Ruler
     return found;
   };
   const tall = (lines: readonly string[], size: number): number => (ruler.cap + (lines.length - 1) * leading(lines)) * size;
+  // Whoever ends a line by hand gets it, as long as there is any room for so many. Otherwise they are words like all others.
+  const paragraphs = tall(fill(written, Number.POSITIVE_INFINITY, ruler, false), room.small) > room.height ? [written.flat()] : written;
+  const allowed = Math.max(room.lines, paragraphs.length);
   const set = (lines: string[], size: number): Lines => ({ lines, size, leading: leading(lines) * size, cap: ruler.cap * size, width: widest(lines, ruler) * size, height: tall(lines, size) });
 
   // A headline often reads best on one line, even a little smaller.
@@ -168,7 +171,7 @@ export function fitText(text: string, style: TextStyle, room: Room, ruler: Ruler
   for (let size = room.size; size > room.small && size > most; size *= 0.96) {
     const width = room.width / size;
     const lines = fill(paragraphs, width, ruler, false);
-    if (lines.length > room.lines || tall(lines, size) > room.height || widest(lines, ruler) > width) continue;
+    if (lines.length > allowed || tall(lines, size) > room.height || widest(lines, ruler) > width) continue;
     const worth = size * (1 - 0.07 * (lines.length - 1));
     if (worth <= most) continue;
     most = worth;
@@ -178,7 +181,7 @@ export function fitText(text: string, style: TextStyle, room: Room, ruler: Ruler
     const even = set(balance(paragraphs, best.lines, room.width / best.size, ruler), best.size);
     return even.height <= room.height ? even : set(best.lines, best.size);
   }
-  return set(fill(paragraphs, room.width / room.small, ruler, true).slice(0, Math.max(1, room.lines + 2)), room.small);
+  return set(fill(paragraphs, room.width / room.small, ruler, true).slice(0, Math.max(allowed, room.lines + 2)), room.small);
 }
 
 /** The direction of the first letter decides, as it does in a text field. */
