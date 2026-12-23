@@ -334,3 +334,15 @@
     }
   }
 }
+
+/* Long words in the headline stay whole on small phones. */
+@media (max-width: 379px) {
+  html:not([lang="en"]) .site-hero h1 {
+    font-size: 36px;
+  }
+}
+@media (max-width: 345px) {
+  html:not([lang="en"]) .site-hero h1 {
+    font-size: 32px;
+  }
+}
