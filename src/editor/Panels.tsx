@@ -200,6 +200,8 @@ export function ShotPanel({ desk }: Props) {
     const pair = (enter: Transition): Film => ({ ...shown, sound: null, look: { ...shown.look, blend: 0.8 }, shots: [{ ...before, seconds: 1, enter: "Cut" }, { ...now, seconds: 1.6, enter }] });
     return (["Film", ...transitions] as Way[]).map((way) => ({ way, film: pair(way === "Film" ? shown.look.transition : way) }));
   }, [shown, before, now]);
+  const mounts = useMemo(() => (["Film", ...frames] as (Frame | "Film")[]).map((frame) => ({ frame, film: alone(shown, { ...now, frame: frame === "Film" ? undefined : frame, camera: { move: "Static" }, text: "" }) })), [shown, now]);
+  const names = frameNames();
   return (
     <>
       <div className="group">
@@ -244,10 +246,9 @@ export function ShotPanel({ desk }: Props) {
       {shot.picture ? (
         <Choice
           legend={t("Frame")}
-          className="words"
           value={(shot.frame ?? "Film") as Frame | "Film"}
           onChange={(frame) => edit((one) => changeShot(one, index, { frame: frame === "Film" ? undefined : frame }))}
-          options={(["Film", ...frames] as const).map((frame) => ({ value: frame, label: frame === "Film" ? t("As in the film") : frameNames()[frame] }))}
+          options={mounts.map(({ frame, film: one }) => ({ value: frame, label: frame === "Film" ? t("As in the film") : names[frame], picture: <Mini film={one} time={0} supplies={supplies} /> }))}
         />
       ) : null}
       <div className="group">

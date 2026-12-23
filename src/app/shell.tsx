@@ -33,7 +33,7 @@ function Header() {
       <header className="top">
         <a href="/" className="top-name" translate="no" aria-current={here === "/" ? "page" : undefined}>
           <img src="/kit/icons/motionforge.svg" alt="" width={30} height={30} />
-          {product.name}
+          <span>{product.name}</span>
         </a>
         <nav className="top-pages" aria-label="Pages">
           {links.slice(0, 3)}

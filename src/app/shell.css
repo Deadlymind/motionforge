@@ -23,6 +23,7 @@
   background: var(--panel);
 }
 .top-name {
+  flex: none;
   display: flex;
   align-items: center;
   gap: 11px;
@@ -31,6 +32,10 @@
   font-weight: 850;
   line-height: 1;
   text-decoration: none;
+}
+/* The language menu lets words in a header break anywhere. This one is a name. */
+.top-name span {
+  white-space: nowrap;
 }
 .top-pages {
   display: flex;
@@ -154,6 +159,15 @@
   padding-block: 6px;
 }
 
+/* Room for "Как пользоваться" and "Videobewerker" beside the tools. */
+@media (min-width: 861px) and (max-width: 1023px) {
+  .top {
+    gap: 14px;
+  }
+  .top .top-pages a {
+    padding-inline: 8px;
+  }
+}
 @media (max-width: 860px) {
   .top {
     gap: 8px;
@@ -194,6 +208,20 @@
   .top-tools > * {
     min-width: 40px !important;
     width: 40px;
+  }
+}
+@media (max-width: 345px) {
+  .top {
+    gap: 4px;
+    padding-inline: 12px 2px;
+  }
+  .top-name {
+    gap: 7px;
+    font-size: 20px;
+  }
+  .top-name img {
+    width: 24px;
+    height: 24px;
   }
 }
 @media print {

@@ -959,6 +959,8 @@ test.describe("the editor", () => {
     const middle = () => colourAt(page, ".stage canvas", 0.5, 0.5);
     // One of the two oranges of the film shows through. In a window the ground is white, as on a page.
     await expect.poll(async () => near(await middle(), tangerine, 48)).toBe(true);
+    await frame.scrollIntoViewIfNeeded();
+    await settle(page, 300);
     await shoot(page, "editor-logo");
     await frame.getByRole("radio", { name: "As in the film" }).check();
     await expect.poll(async () => near(await middle(), [255, 255, 255], 6)).toBe(true);

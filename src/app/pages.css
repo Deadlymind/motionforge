@@ -102,19 +102,25 @@
   font-size: 28px;
   font-weight: 800;
 }
+/* A word that is too long for the room beside the keys gets a line of its own. */
 .keys dl > div {
-  display: grid;
-  grid-template-columns: 10.5rem minmax(0, 1fr);
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  align-content: center;
+  gap: 4px 10px;
   min-height: 46px;
   padding-block: 6px;
   border-bottom: 1px solid var(--line);
 }
 .keys dt {
+  flex: 0 0 10.5rem;
   display: flex;
   flex-wrap: wrap;
   gap: 4px 6px;
+}
+.keys dd {
+  flex: 1 1 0;
 }
 .keys kbd {
   display: inline-block;
@@ -311,7 +317,7 @@
     height: auto;
     margin-block: 14px;
   }
-  .keys dl > div {
-    grid-template-columns: 9.2rem minmax(0, 1fr);
+  .keys dt {
+    flex-basis: 9.2rem;
   }
 }
