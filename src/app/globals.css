@@ -1,278 +1,336 @@
-/* The edit bay. The room is neutral grey, so that the only colour in it is the
-   film and the clips on the timeline. */
-:root {
-  color-scheme: light;
-  --ground: #dfdfda;
-  --panel: #f3f3ef;
-  --well: #c6c6bf;
-  /* The ground of a field to type in. */
-  --field: #ffffff;
-  --raised: #e2e2dc;
-  --raised-more: #d3d3cc;
-  --line: #b5b5ad;
-  --edge: #83867f;
-  --ink: #1d1f23;
-  --muted: #54575a;
-  /* The playhead, and the one main action of a page. */
-  --head: #c65300;
-  --head-more: #a94600;
-  --on-head: #ffffff;
-  --bad: #b02318;
-  /* What a clip holds. The same three meanings everywhere. */
-  --teal: #4fa3a0;
-  --rose: #c96a7b;
-  --straw: #c9b458;
-  --clip-ink: #1d1f23;
-
-  --display: var(--font-display), var(--font-narrow), "Arial Narrow", sans-serif;
-  --text: var(--font-text), system-ui, sans-serif;
-  /* Large type is set in a narrow face. Scripts that have none are as wide as they are, so they get a smaller size. */
-  --narrow: 1;
-  /* The large headings are set as tightly as their English letters allow. Other words may have tails and accents above each other. */
-  --loose: 0;
-
-  /* Header, headings and footer begin on one line. */
-  --margin: 24px;
-
-  --k-paper: var(--panel);
-  --k-ink: var(--ink);
-  --k-muted: var(--muted);
-  --k-line: var(--line);
-  --k-accent: var(--head);
-  --k-on-accent: var(--on-head);
-  --k-radius: 4px;
-  --k-font: var(--text);
-  --k-display: var(--display);
-}
-@media (max-width: 900px) {
+@import "tailwindcss";
+@layer base {
   :root {
-    --margin: 20px;
+    --accent: #6641cf;
+    --bg: #f6f7f9;
+    --panel: #fff;
+    --ink: #19202f;
+    --muted: #60697b;
+    --line: #dce0e7;
+    --soft: color-mix(in srgb, var(--accent) 8%, var(--panel));
+    --mono: "SFMono-Regular", Consolas, monospace;
+    --display: "Space Grotesk Variable", "DM Sans Variable", sans-serif;
+    --tint: var(--accent);
+  }
+  :root.dark {
+    --bg: #11141b;
+    --panel: #1c202b;
+    --ink: #f2f5fc;
+    --muted: #a6b0c4;
+    --line: #343b4b;
+    --accent: color-mix(in oklab, #6641cf 46%, white);
+    --tint: #6641cf;
+    --soft: color-mix(in srgb, #6641cf 24%, var(--panel));
+  }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font:
+      15px/1.5 "DM Sans Variable",
+      system-ui,
+      sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  button,
+  select,
+  input[type="range"],
+  input[type="checkbox"],
+  summary {
+    cursor: pointer;
+  }
+  :disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+  button,
+  a,
+  input,
+  textarea,
+  select {
+    touch-action: manipulation;
+  }
+  button,
+  a {
+    transition:
+      background-color 0.15s,
+      color 0.15s,
+      border-color 0.15s;
+  }
+  button:active:not(:disabled) {
+    translate: 0 1px;
+  }
+  input {
+    accent-color: var(--accent);
+    min-width: 0;
+  }
+  select option {
+    background: var(--panel);
+    color: var(--ink);
+  }
+  :focus-visible {
+    outline: 3px solid var(--accent);
+    outline-offset: 3px;
+  }
+  h1,
+  h2,
+  h3 {
+    font-family: var(--display);
+    font-weight: 680;
+    line-height: 1.15;
+    letter-spacing: -0.035em;
+  }
+  h1 {
+    font-size: clamp(27px, 3vw, 38px);
+  }
+  h2 {
+    font-size: 21px;
+  }
+  h3 {
+    font-size: 17px;
+  }
+  ::backdrop {
+    background: #11162596;
+    backdrop-filter: blur(3px);
+  }
+  dialog {
+    margin: auto;
+    color: var(--ink);
+    background: var(--panel);
   }
 }
-@media (max-width: 600px) {
-  :root {
-    --margin: 16px;
+@layer components {
+  .site-width {
+    width: min(94%, 1440px);
+    margin-inline: auto;
   }
-}
-.dark {
-  color-scheme: dark;
-  --ground: #1d1f23;
-  --panel: #282b30;
-  --well: #131518;
-  --field: #1d1f23;
-  --raised: #363a41;
-  --raised-more: #444951;
-  --line: #474c54;
-  --edge: #7d838b;
-  --ink: #f1f1ec;
-  --muted: #b5b8b6;
-  --head: #ff8a1f;
-  --head-more: #ffa04a;
-  --on-head: #1d1f23;
-  --bad: #ff9d92;
-}
-
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
-}
-html {
-  -webkit-text-size-adjust: 100%;
-  text-size-adjust: 100%;
-  -webkit-tap-highlight-color: transparent;
-}
-body {
-  margin: 0;
-  min-height: 100dvh;
-  display: flex;
-  flex-direction: column;
-  background: var(--ground);
-  color: var(--ink);
-  font-family: var(--text);
-  font-size: 16px;
-  line-height: 1.5;
-  -webkit-font-smoothing: antialiased;
-}
-/* Accents need lines further apart. Smaller letters keep a heading as high as in English. */
-html:not([lang="en"]) {
-  --narrow: 0.9;
-  --loose: 0.12;
-}
-html:is([lang="ja"], [lang="ko"], [lang="zh"]) {
-  --narrow: 0.78;
-}
-html:is([lang="ar"], [lang="ur"], [lang="hi"], [lang="bn"]) {
-  --narrow: 0.62;
-  --loose: 0.3;
-}
-html[lang="vi"] body {
-  /* Instrument Sans has no Vietnamese letters, and half a word in another face looks broken. */
-  --text: system-ui, sans-serif;
-}
-main {
-  flex: 1;
-  outline: none;
-}
-:where(h1, h2, h3, p, dl, dd, ol, ul, figure, fieldset) {
-  margin: 0;
-  padding: 0;
-}
-:where(fieldset) {
-  min-width: 0;
-  border: 0;
-}
-:where(ol, ul) {
-  list-style: none;
-}
-:where(h1, h2, h3) {
-  font-family: var(--display);
-  font-weight: 900;
-  line-height: calc(0.92 + var(--loose));
-  text-wrap: balance;
-}
-/* Its letters have the size that the page asks for, and in other languages at most the one at which the longest word fits. */
-.heading {
-  width: 100%;
-  container-type: inline-size;
-}
-.heading > span {
-  display: block;
-  font-size: var(--size);
-}
-html:not([lang="en"]) .heading > span {
-  font-size: min(var(--narrow) * var(--size), 100cqi / var(--widest));
-  hyphens: manual;
-}
-:where(p) {
-  text-wrap: pretty;
-}
-:where(img, canvas, svg, video) {
-  display: block;
-  max-width: 100%;
-}
-:where(canvas) {
-  max-width: none;
-}
-:where(button, input, select, textarea) {
-  font: inherit;
-  color: inherit;
-  letter-spacing: inherit;
-}
-:where(a) {
-  color: inherit;
-  text-underline-offset: 0.2em;
-  text-decoration-thickness: 1px;
-}
-:where(dialog) {
-  color: inherit;
-}
-:focus-visible {
-  outline: 3px solid var(--ink);
-  outline-offset: 2px;
-}
-.unseen {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
-/* Buttons are flat keys: square, no shadow. One of them per screen is tangerine. */
-.key {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 9px;
-  min-height: 44px;
-  padding: 9px 16px;
-  border: 0;
-  border-radius: 3px;
-  background: var(--raised);
-  color: var(--ink);
-  font-weight: 600;
-  line-height: 1.2;
-  text-align: center;
-  text-decoration: none;
-  cursor: pointer;
-}
-.key:hover {
-  background: var(--raised-more);
-}
-.key > svg {
-  flex: none;
-}
-.key.main {
-  background: var(--head);
-  color: var(--on-head);
-}
-.key.main:hover {
-  background: var(--head-more);
-}
-.key[aria-pressed="true"],
-.key[aria-checked="true"] {
-  background: var(--ink);
-  color: var(--ground);
-}
-.key:disabled,
-.key[aria-disabled="true"] {
-  background: var(--raised);
-  color: color-mix(in srgb, var(--ink) 55%, var(--raised));
-  cursor: not-allowed;
-}
-.icon-button {
-  display: inline-grid;
-  place-items: center;
-  flex: none;
-  width: 40px;
-  height: 40px;
-  padding: 0;
-  border: 0;
-  border-radius: 3px;
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-}
-.icon-button:hover {
-  background: var(--raised);
-}
-.icon-button:disabled {
-  color: color-mix(in srgb, var(--ink) 42%, var(--panel));
-  cursor: not-allowed;
-}
-.icon-button:disabled:hover {
-  background: transparent;
-}
-.when-dark,
-.dark .when-light {
-  display: none;
-}
-.dark .when-dark {
-  display: block;
-}
-
-.field {
-  width: 100%;
-  min-height: 44px;
-  padding: 9px 12px;
-  border: 1px solid var(--edge);
-  border-radius: 3px;
-  background: var(--field);
-  color: var(--ink);
-}
-.field::placeholder {
-  color: var(--muted);
-  opacity: 1;
-}
-.field:focus-visible {
-  outline-offset: -1px;
-}
-@media (hover: none) {
-  /* Smaller than this, and a phone zooms the page while someone types. */
+  #workspace {
+    min-height: calc(100svh - 164px);
+    outline: none;
+  }
+  .stack {
+    display: grid;
+    gap: 16px;
+    align-content: start;
+  }
+  .row {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .muted {
+    color: var(--muted);
+  }
+  .eyebrow {
+    font: 600 11px/1.4 var(--mono);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+  .btn,
+  .site-top button,
+  .site-top a,
+  .site-foot a,
+  .site-foot span {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+  }
+  .btn,
   .field {
-    font-size: 16px;
+    border-radius: 9px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    font-size: 14px;
+    color: var(--ink);
+    max-width: 100%;
+  }
+  .btn {
+    font-weight: 620;
+    min-height: 38px;
+    padding: 8px 13px;
+    line-height: 1.22;
+    box-shadow: 0 1px 2px #14214708;
+  }
+  .btn:not(:disabled):hover {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: var(--soft);
+  }
+  .btn.primary,
+  .btn.primary:not(:disabled):hover {
+    background: var(--tint);
+    border-color: var(--tint);
+    color: white;
+  }
+  .btn.primary:hover:not(:disabled) {
+    filter: brightness(1.12);
+  }
+  .field {
+    padding: 8px 10px;
+    min-height: 38px;
+    min-width: 0;
+    width: 100%;
+  }
+  .field:focus {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+  .panel {
+    border: 1px solid var(--line);
+    background: var(--panel);
+    border-radius: 16px;
+    padding: 20px;
+    box-shadow:
+      0 3px 10px #152f6005,
+      0 1px 2px #152f6005;
+  }
+  .site-top {
+    background: var(--panel);
+    border-bottom: 1px solid var(--line);
+  }
+  .site-top .row {
+    height: 64px;
+    gap: 14px;
+    flex-wrap: nowrap;
+  }
+  .site-logo {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font: 700 22px var(--display);
+    letter-spacing: -0.055em;
+    margin-right: auto;
+  }
+  .site-logo span {
+    display: grid;
+    place-items: center;
+    background: var(--tint);
+    color: white;
+    border-radius: 10px;
+    width: 35px;
+    height: 35px;
+  }
+  .site-top a,
+  .site-top button {
+    font-size: 14px;
+    font-weight: 570;
+    color: var(--muted);
+    border-radius: 8px;
+    min-height: 38px;
+    padding-inline: 8px;
+  }
+  .site-top a:hover,
+  .site-top button:hover,
+  .site-foot a:hover {
+    color: var(--accent);
+    background: var(--soft);
+  }
+  .site-top button.site-mode {
+    width: 37px;
+    border: 1px solid var(--line);
+  }
+  html.dark .site-mode svg:last-child,
+  html:not(.dark) .site-mode svg:first-child {
+    display: none;
+  }
+  .site-foot {
+    border-top: 1px solid var(--line);
+    margin-top: 24px;
+    padding-block: 20px;
+    color: var(--muted);
+    font-size: 13px;
+    gap: 20px;
+  }
+  .site-foot span {
+    margin-right: auto;
+  }
+  .site-help {
+    padding: 26px;
+    width: min(94vw, 464px);
+    border-radius: 16px;
+    border: 1px solid var(--line);
+    box-shadow: 0 20px 90px #10183036;
+  }
+  .site-help .row {
+    justify-content: space-between;
+    margin-bottom: 20px;
+  }
+  .site-help p {
+    margin-top: 14px;
+    color: var(--muted);
+    line-height: 1.65;
+  }
+  .site-help hr {
+    margin-block: 22px;
+    border-color: var(--line);
+  }
+  .skip-tool {
+    position: fixed;
+    top: -100px;
+    left: 5px;
+    background: var(--panel);
+    z-index: 999;
+    padding: 10px;
+  }
+  .skip-tool:focus {
+    top: 5px;
+  }
+  @media (max-width: 650px) {
+    .site-top .row {
+      gap: 3px;
+    }
+    .site-logo {
+      font-size: 19px;
+      gap: 6px;
+    }
+    .site-guide span {
+      display: none;
+    }
+    .site-foot {
+      font-size: 12px;
+      gap: 10px;
+    }
+    .site-foot span {
+      width: 100%;
+      justify-content: start;
+    }
+    .site-top .site-home {
+      font-size: 12px;
+      padding: 4px;
+    }
+    .site-top .site-home svg {
+      display: none;
+    }
+    .site-logo span {
+      width: 30px;
+      height: 30px;
+    }
+    .site-width {
+      width: 93%;
+    }
+  }
+  @media (max-width: 365px) {
+    .site-top .site-home {
+      display: none;
+    }
+  }
+  @media print {
+    .site-top,
+    .site-foot,
+    .skip-tool {
+      display: none;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      scroll-behavior: auto !important;
+      transition-duration: 0s !important;
+      animation-duration: 0.001ms !important;
+      animation-iteration-count: 1 !important;
+    }
   }
 }

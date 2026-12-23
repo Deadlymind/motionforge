@@ -1,26 +1,10 @@
 export const product = {
   name: "MotionForge",
   id: "motionforge",
-  headline: "Make a film of your screenshots",
-  description: "Put screenshots on a timeline, aim the camera, cut on the beat of the music and export a video. Everything happens in your browser.",
+  headline: "Turn a sequence of screenshots into a product video.",
+  guide:
+    "Arrange scenes, adjust camera moves and timing, then record the result directly in your browser.",
   url: "https://motionforge.deadlymind.com",
-  source: "https://github.com/Deadlymind/motionforge",
+  color: "#6641cf",
 } as const;
-
-export const pages = [
-  { href: "/editor/", title: "Editor" },
-  { href: "/guide/", title: "How it works" },
-  { href: "/faq/", title: "FAQ" },
-  { href: "/privacy/", title: "Privacy" },
-] as const;
-
-export function pageMetadata(path: string, title: string, description: string = product.description) {
-  const full = `${title} | ${product.name}`;
-  return {
-    title: full,
-    description,
-    alternates: { canonical: path },
-    openGraph: { title: full, description, url: path, siteName: product.name, type: "website" as const, images: [{ url: "/social/en.png", width: 1200, height: 630 }] },
-    twitter: { card: "summary_large_image" as const, title: full, description, images: ["/social/en.png"] },
-  };
-}
+export { Clapperboard as Mark } from "lucide-react";

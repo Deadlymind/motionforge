@@ -1,7 +1,5 @@
-import { Home } from "@/home/Home";
-import { songFacts } from "@/sound/facts";
-import { product } from "./product";
-
+import { Home } from "./pages";
+import { product as p } from "./product";
 export default function Page() {
   return (
     <>
@@ -9,15 +7,15 @@ export default function Page() {
         {JSON.stringify({
           "@context": "https://schema.org",
           "@type": "WebApplication",
-          name: product.name,
-          url: product.url,
-          description: product.description,
-          applicationCategory: "MultimediaApplication",
+          name: p.name,
+          url: p.url,
+          description: p.headline,
+          applicationCategory: "UtilitiesApplication",
           operatingSystem: "Any",
           offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
         })}
       </script>
-      <Home song={songFacts()} />
+      <Home />
     </>
   );
 }
