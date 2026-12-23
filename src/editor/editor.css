@@ -1334,6 +1334,7 @@ html:not([lang="en"]) .bar .bar-export {
   hyphens: manual;
 }
 html:not([lang="en"]) .choice-row label > span {
-  overflow-wrap: break-word;
+  font-size: 13px;
+  letter-spacing: -0.02em;
   hyphens: manual;
 }
