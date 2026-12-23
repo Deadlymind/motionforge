@@ -22,6 +22,7 @@ export class Player {
   #voice: Voice | undefined;
   #request = 0;
   #frame = new Set<Listener>();
+  #place = new Set<Listener>();
   #state = new Set<Listener>();
 
   constructor(length: number, { muted = false, loop = false }: { muted?: boolean; loop?: boolean } = {}) {
@@ -48,6 +49,15 @@ export class Player {
     this.#frame.add(listener);
     return () => {
       this.#frame.delete(listener);
+    };
+  };
+  /** The same, but at once when someone goes to another moment. A key pressed right after a click counts for the shot that is there now. */
+  onPlace = (listener: Listener): (() => void) => {
+    const leave = this.onFrame(listener);
+    this.#place.add(listener);
+    return () => {
+      leave();
+      this.#place.delete(listener);
     };
   };
   /** Called when it starts, stops, or is muted. */
@@ -121,7 +131,7 @@ export class Player {
   };
 
   seek = (time: number): void => {
-    this.#time = Math.max(0, Math.min(this.#length, time));
+    this.#go(time);
     this.#stopAt = null;
     if (this.#playing) this.#begin();
     this.refresh();
@@ -129,7 +139,7 @@ export class Player {
 
   /** Plays one stretch and stops at its end. */
   playRange = (from: number, to: number): void => {
-    this.#time = Math.max(0, Math.min(this.#length, from));
+    this.#go(from);
     this.play(Math.min(to, this.#length));
   };
 
@@ -141,6 +151,11 @@ export class Player {
     this.#playing = false;
     void this.#context?.close().catch(() => undefined);
     this.#context = undefined;
+  }
+
+  #go(time: number): void {
+    this.#time = Math.max(0, Math.min(this.#length, time));
+    for (const listener of this.#place) listener();
   }
 
   #tell(): void {

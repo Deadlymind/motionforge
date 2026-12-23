@@ -507,6 +507,20 @@ test.describe("the editor", () => {
     expect(problems).toEqual([]);
   });
 
+  test("a key pressed right after a click counts for the shot that was clicked", async ({ page }) => {
+    await openEditor(page);
+    // Both before the next picture, as on a computer that is busy.
+    await page.evaluate(async () => {
+      const clip = document.querySelectorAll(".tl-clip")[7];
+      const { left, top, width } = clip.getBoundingClientRect();
+      clip.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1, clientX: left + width / 2, clientY: top + 6 }));
+      for (let turn = 0; turn < 50; turn += 1) await null;
+      document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", code: "Delete", bubbles: true }));
+    });
+    await expect(clips(page)).toHaveCount(8);
+    await expect(page.locator(".tl-headlines li")).toHaveText(["Drop in your screenshots", "Aim the camera", "Cut on the beat", "Write on the film", "Nothing is uploaded"]);
+  });
+
   test("lists every key, and runs a command from the palette on the film as it stands", async ({ page }) => {
     await openEditor(page);
     await page.locator("body").press("?");

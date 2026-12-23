@@ -31,7 +31,7 @@ export const useMuted = (player: Player): boolean =>
 /** The shot under the playhead. Renders again only when that changes. */
 export const useShotIndex = (player: Player, shots: readonly Shot[]): number =>
   useSyncExternalStore(
-    player.onFrame,
+    player.onPlace,
     () => cue(shots, player.time).index,
     () => 0,
   );
