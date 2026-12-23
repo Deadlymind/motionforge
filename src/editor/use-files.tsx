@@ -1,7 +1,7 @@
 "use client";
 // Everything that comes into the editor as a file, from wherever it comes, and
 // the project that goes out again.
-import { type ReactNode, useRef } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { changeShot, filmOf, type Found, insertShots, shotOf } from "@/film/edit";
 import { explain } from "@/film/media-error";
 import { kindOf, wholePage } from "@/film/page";
@@ -42,11 +42,14 @@ export type Files = {
   addSound: () => void;
   openProject: () => void;
   saveProject: () => void;
+  /** The film as it was last saved in a file. */
+  filed: Film | null;
 };
 
 export function useFiles({ library, film, shown, index, opened, attempt, tell, goTo }: Needs): Files {
   const latest = useRef({ film, index });
   latest.current = { film, index };
+  const [filed, setFiled] = useState<Film | null>(null);
 
   /** Reads pictures one by one. A bad one is left out, the others stay. One message names all that cannot be used. */
   const read = async (files: readonly File[], unused: readonly LeftOut[] = []): Promise<{ good: Found[]; tall: boolean }> => {
@@ -164,6 +167,7 @@ export function useFiles({ library, film, shown, index, opened, attempt, tell, g
         fileName(name, projectEnding, "motionforge"),
         { next: [] },
       );
+      setFiled(film);
     } catch (error) {
       toast.error(t(explain(error, "The project could not be saved.")));
     }
@@ -187,5 +191,6 @@ export function useFiles({ library, film, shown, index, opened, attempt, tell, g
     addSound: music.pick,
     openProject: project.pick,
     saveProject,
+    filed,
   };
 }

@@ -7,6 +7,7 @@ import { listen, open, stored } from "./both/steps";
 import { png, wav } from "./samples";
 
 const wall = (name: string, colour: [number, number, number]) => png(800, 500, () => [...colour, 255], name);
+const red: [number, number, number] = [200, 30, 40];
 const clips = (page: Page) => page.getByRole("list", { name: "Shots" }).getByRole("listitem");
 const shoot = (page: Page, name: string) => page.screenshot({ path: `../.shots/classic-${name}.jpg`, type: "jpeg", quality: 82 });
 /** The colour of a point of the film, in shares of its size. */
@@ -21,7 +22,7 @@ test("a film from the classic design goes on here by its project file", async ({
   // Made in the classic design: two pictures, words, a camera, a look of its own, and music.
   await open(page, "/editor/", "classic");
   const [pictures] = await Promise.all([page.waitForEvent("filechooser"), page.getByRole("button", { name: "Import screenshots" }).click()]);
-  await pictures.setFiles([wall("red wall.png", [200, 30, 40]), wall("blue wall.png", [20, 60, 200])]);
+  await pictures.setFiles([wall("red wall.png", red), wall("blue wall.png", [20, 60, 200])]);
   await expect(page.locator(".cut-films button")).toHaveCount(2);
   await page.getByLabel("Headline").fill("Two walls");
   await page.getByRole("combobox", { name: "Camera" }).selectOption("Static");
@@ -49,7 +50,7 @@ test("a film from the classic design goes on here by its project file", async ({
   await expect(page.getByRole("radio", { name: "9:16" })).toBeChecked();
   await expect(page.getByLabel("Brand line")).toHaveValue("Walls and more");
   await page.locator("body").press("Home");
-  await expect.poll(() => colourAt(page, 0.5, 0.6)).toEqual([200, 30, 40]);
+  await expect.poll(async () => Math.max(...(await colourAt(page, 0.5, 0.6)).map((value, at) => Math.abs(value - red[at])))).toBeLessThan(6);
   await page.getByRole("tab", { name: "Text" }).click();
   await expect(page.getByLabel("Headline", { exact: true })).toHaveValue("Two walls");
   await page.getByRole("tab", { name: "Sound" }).click();

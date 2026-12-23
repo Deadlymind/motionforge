@@ -1290,3 +1290,10 @@ body:has(.editor) {
     min-height: 600px;
   }
 }
+/* On the narrowest phones long words such as "Inquadratura" keep their last letters. */
+@media (max-width: 345px) {
+  .tabs button {
+    padding-inline: 2px;
+    font-size: 14px;
+  }
+}

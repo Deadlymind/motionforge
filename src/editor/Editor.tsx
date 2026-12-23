@@ -152,6 +152,14 @@ export function Editor({ song }: { song: SongFacts }) {
     warned.current = true;
     warn();
   }, [atRisk, warn]);
+  // Nothing but this page holds the film then, so nobody leaves it without being asked.
+  const unsaved = atRisk && files.filed !== film;
+  useEffect(() => {
+    if (!unsaved) return;
+    const ask = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", ask);
+    return () => window.removeEventListener("beforeunload", ask);
+  }, [unsaved]);
 
   return (
     <div

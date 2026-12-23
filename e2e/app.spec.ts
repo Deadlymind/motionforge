@@ -756,14 +756,18 @@ test.describe("the editor", () => {
     // There is nothing to lose yet.
     const message = page.getByRole("alert").filter({ hasText: "This browser keeps nothing." });
     await expect(message).toHaveCount(0);
+    const asksBeforeLeaving = () => page.evaluate(() => !window.dispatchEvent(new Event("beforeunload", { cancelable: true })));
+    expect(await asksBeforeLeaving()).toBe(false);
     await page.getByLabel("Headline", { exact: true }).fill("Only here");
     await expect(message).toBeVisible();
+    expect(await asksBeforeLeaving()).toBe(true);
     await page.getByLabel("Headline", { exact: true }).fill("Only here, and longer");
     const saving = page.waitForEvent("download");
     await message.getByRole("button", { name: "Save project" }).click();
     const project = await saving;
     expect(project.suggestedFilename()).toBe("Only here, and longer.motionforge");
     await expect(message).toHaveCount(0);
+    expect(await asksBeforeLeaving()).toBe(false);
     await page.setViewportSize({ width: 1100, height: 760 });
     expect(await overflow(page)).toEqual([]);
     // A phone has no room for the words, so there is a button that says them again.
