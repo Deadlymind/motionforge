@@ -1311,3 +1311,29 @@ body:has(.editor) {
     font-size: 14px;
   }
 }
+
+/* The five tabs, the export button and the choices keep their words whole: "Inquadratura", "Экспортировать". */
+html:not([lang="en"]) .tabs button {
+  min-width: min-content;
+  padding-inline: 3px;
+  font-size: 14px;
+  letter-spacing: -0.01em;
+  text-overflow: clip;
+  overflow-wrap: normal;
+  hyphens: manual;
+}
+@media (min-width: 761px) and (max-width: 1240px) {
+  html:not([lang="en"]) .tabs button {
+    padding-inline: 1px;
+    font-size: 13px;
+    letter-spacing: -0.02em;
+  }
+}
+html:not([lang="en"]) .bar .bar-export {
+  overflow-wrap: normal;
+  hyphens: manual;
+}
+html:not([lang="en"]) .choice-row label > span {
+  overflow-wrap: break-word;
+  hyphens: manual;
+}
