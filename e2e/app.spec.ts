@@ -71,8 +71,18 @@ const look = (page: Page, file: Buffer, type: string, at: number, x: number, y: 
       canvas.width = video.videoWidth;
       canvas.height = video.videoHeight;
       const c = canvas.getContext("2d");
-      c?.drawImage(video, 0, 0);
-      const colour = [...(c?.getImageData(Math.round(x * canvas.width), Math.round(y * canvas.height), 1, 1).data ?? [])].slice(0, 3);
+      const read = () => {
+        c?.drawImage(video, 0, 0);
+        return [...(c?.getImageData(Math.round(x * canvas.width), Math.round(y * canvas.height), 1, 1).data ?? [])];
+      };
+      // On a busy machine the picture can come a moment after the jump. Until then nothing is drawn, which is not the same as black.
+      let point = read();
+      for (let left = 30; !point[3] && left; left -= 1) {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        point = read();
+      }
+      if (!point[3]) throw new Error(`the video shows no picture at ${at} s of ${video.duration} s`);
+      const colour = point.slice(0, 3);
       const seen = { width: video.videoWidth, height: video.videoHeight, length: video.duration, colour };
       video.removeAttribute("src");
       video.load();
