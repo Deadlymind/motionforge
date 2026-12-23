@@ -603,7 +603,8 @@ html:not([lang="en"]) .first {
   .shapes-caption {
     flex-direction: column;
     gap: 4px;
-    padding: 12px 12px 18px;
+    padding-block: 12px 18px;
+    padding-inline: 10px 4px;
     font-size: 15px;
   }
   .shapes-row > li:first-child .shapes-caption {
@@ -633,5 +634,18 @@ html:not([lang="en"]) .first {
     gap: 7px;
     padding-inline: 11px;
     font-size: 14.5px;
+  }
+}
+@media (max-width: 345px) {
+  /* The room goes to the button beside it, for words such as "schermafbeeldingen". */
+  .bay .time {
+    display: none;
+  }
+  .bay-transport {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .shapes-caption {
+    padding-inline: 8px 2px;
+    font-size: 14px;
   }
 }

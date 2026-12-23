@@ -80,6 +80,8 @@ body:has(.editor) {
 }
 .bar .key {
   min-height: 52px;
+  /* Two lines fit in as well. */
+  padding-block: 4px;
   border-radius: 0;
   background: transparent;
 }
@@ -1037,8 +1039,10 @@ body:has(.editor) {
   .bar-alert {
     margin-inline: 0 4px;
   }
+  /* Long words on the buttons take a second line before the title is gone. */
   .bar-title {
     flex: 1 1 0;
+    min-width: 9rem;
     font-size: 21px;
   }
   .bar .key.main {
@@ -1199,6 +1203,9 @@ body:has(.editor) {
   }
 }
 @media (max-width: 600px) {
+  .bar-title {
+    min-width: 4.5rem;
+  }
   .deck-scale {
     margin-inline-start: 0;
   }
@@ -1290,8 +1297,15 @@ body:has(.editor) {
     min-height: 600px;
   }
 }
-/* On the narrowest phones long words such as "Inquadratura" keep their last letters. */
-@media (max-width: 345px) {
+/* On the narrowest phones long words such as "Inquadratura" and "Экспортировать" keep their last letters. */
+@media (max-width: 359px) {
+  .bar-title {
+    min-width: 4rem;
+  }
+  .bar .key.main {
+    padding-inline: 8px;
+    font-size: 15px;
+  }
   .tabs button {
     padding-inline: 2px;
     font-size: 14px;

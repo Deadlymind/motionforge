@@ -10,11 +10,12 @@ import { Screen } from "@/player/Screen";
 import { useLocale } from "@/use-locale";
 import { First } from "./First";
 
+/** On phones these stand in narrow columns, so the words are short. */
 const uses: Record<Format, string> = {
   "16:9": "Websites and slides",
   "1:1": "Feeds",
   "4:5": "Taller feeds",
-  "9:16": "A phone held upright",
+  "9:16": "Stories",
 };
 
 export function Shapes({ place, film, player, supplies, onOpen }: { place: RefObject<HTMLElement | null>; film: Film; player: Player; supplies: Supplies | null; onOpen: (format: Format) => void }) {

@@ -317,7 +317,7 @@ test.describe("the film on the home page", () => {
     await page.waitForTimeout(500);
     await shoot(page, "home-moves");
     await expect(page.locator(".delivery dd li").first()).toContainText("pixels, with");
-    await page.getByRole("button", { name: "A phone held upright" }).click();
+    await page.getByRole("button", { name: "Stories" }).click();
     await page.waitForURL("**/editor/");
     await settle(page, 700);
     await shoot(page, "editor-tall");
