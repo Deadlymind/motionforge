@@ -1,10 +1,11 @@
 // Finds the beat of a piece of music: where sounds begin, how fast they come
 // back, and the row of beats that passes through most of them.
 //
-// Onsets: rise in energy per frequency band (spectral flux). Pace:
-// autocorrelation of the onsets around every second, so that a song may change
-// its speed. Beats: the best path through the onsets that keeps to that pace,
-// found with dynamic programming (after Daniel Ellis, 2007).
+// Onsets: rise in energy per frequency band (spectral flux), and how loud it is
+// next to its neighbours. Pace: autocorrelation of the onsets around every
+// second, so that a song may change its speed. Beats: the best path through the
+// onsets that keeps to that pace, found with dynamic programming (after Daniel
+// Ellis, 2007).
 
 export type Rhythm = {
   /** Beats per minute for most of the track, or null when it has no beat. */
@@ -69,10 +70,11 @@ function thin(samples: Float32Array, rate: number): { samples: Float32Array; rat
   return { samples: out, rate: rate / step };
 }
 
-/** How much new sound begins in each frame. */
-function strengthOf(samples: Float32Array, rate: number): Float32Array {
+/** How much new sound begins in each frame, and how loud the frame is. */
+function strengthOf(samples: Float32Array, rate: number): { rises: Float32Array; loud: Float32Array } {
   const count = Math.max(0, Math.floor((samples.length - frame) / hop) + 1);
-  const strength = new Float32Array(count);
+  const rises = new Float32Array(count);
+  const loud = new Float32Array(count);
   const shape = Float32Array.from({ length: frame }, (_, index) => 0.5 - 0.5 * Math.cos((2 * Math.PI * index) / frame));
   // Bands that grow wider with pitch, about like hearing.
   const edges: number[] = [];
@@ -90,20 +92,31 @@ function strengthOf(samples: Float32Array, rate: number): Float32Array {
     imaginary.fill(0);
     fft(real, imaginary);
     let rise = 0;
+    let all = 0;
     for (let band = 0; band < bands; band += 1) {
       let energy = 0;
       for (let bin = edges[band]; bin < edges[band + 1]; bin += 1) energy += real[bin] ** 2 + imaginary[bin] ** 2;
+      all += energy;
       now[band] = Math.log10(1 + 40 * Math.sqrt(energy / (edges[band + 1] - edges[band])));
       // Drums carry the beat: what begins below 200 Hz counts double.
       if (at) rise += Math.max(0, now[band] - before[band]) * ((edges[band + 1] * rate) / frame < 200 ? 2 : 1);
     }
-    strength[at] = rise / Math.max(1, bands);
+    rises[at] = rise / Math.max(1, bands);
+    loud[at] = Math.sqrt(all);
     [before, now] = [now, before];
   }
-  return strength;
+  return { rises, loud };
 }
 
-/** Takes away the local average and brings loud and quiet tracks to the same scale. */
+/** Brings loud and quiet tracks to the same scale. */
+function even(list: Float32Array): Float32Array {
+  let square = 0;
+  for (const value of list) square += value * value;
+  const spread = Math.sqrt(square / Math.max(1, list.length));
+  return spread > 1e-6 ? list.map((value) => value / spread) : list;
+}
+
+/** Takes away the local average. */
 function level(strength: Float32Array, rate: number): Float32Array {
   const reach = Math.round((0.35 * rate) / hop);
   const out = new Float32Array(strength.length);
@@ -113,11 +126,29 @@ function level(strength: Float32Array, rate: number): Float32Array {
     if (index - reach - 1 >= 0) sum -= strength[index - reach - 1];
     if (index >= 0) out[index] = Math.max(0, strength[index] - sum / (Math.min(strength.length - 1, index + reach) - Math.max(0, index - reach) + 1));
   }
-  let square = 0;
-  for (const value of out) square += value * value;
-  const spread = Math.sqrt(square / Math.max(1, out.length));
-  if (spread > 1e-6) for (let index = 0; index < out.length; index += 1) out[index] /= spread;
-  return out;
+  return even(out);
+}
+
+/** How loud the sound is that begins here, from 0 to 1: compared with the loudest one within a second and a half. */
+function weightOf(loud: Float32Array, frames: number): Float32Array {
+  const reach = Math.round(1.5 * frames);
+  const gain = loud.map((value, at) => Math.max(0, value - (loud[at - 2] ?? 0)));
+  const near = gain.map((value, at) => Math.max(gain[at - 1] ?? 0, value, gain[at + 1] ?? 0));
+  return near.map((value, at) => {
+    let most = 0;
+    for (let index = Math.max(0, at - reach); index <= at + reach && index < near.length; index += 1) if (near[index] > most) most = near[index];
+    return most ? value / most : 0;
+  });
+}
+
+/**
+ * The onsets as they count for the beat. In an even row of notes nothing but its loudness marks the beat, so loud
+ * beginnings count more: `share` is what a quiet one keeps. And a sound that begins between two frames shows in
+ * neither of them fully. Spread a little, it counts the same wherever it falls.
+ */
+function heard(strength: Float32Array, weight: Float32Array, share: number): Float32Array {
+  const list = even(strength.map((value, at) => value * (share + (1 - share) * weight[at])));
+  return list.map((value, at) => 0.5 * value + 0.25 * ((list[at - 1] ?? 0) + (list[at + 1] ?? 0)));
 }
 
 const slowest = 56;
@@ -153,11 +184,12 @@ function pacesOf(strength: Float32Array, frames: number): { periods: Float32Arra
       const low = Math.floor(lag);
       return low + 1 > longest ? 0 : (match[low] + (match[low + 1] - match[low]) * (lag - low)) / whole;
     };
-    // Most music sits near 120, and a true beat also shows at twice its length.
+    // Most music sits near 120, and a true beat also shows at twice its length, at its half and at its quarter. Without
+    // the quarter a dense row of notes would be counted in fives or sixes.
     scores.push(
       Float32Array.from(paces, (tempo) => {
         const lag = (60 / tempo) * frames;
-        return (read(lag) + 0.5 * read(lag * 2) + 0.25 * read(lag / 2)) * Math.exp(-0.5 * (Math.log2(tempo / 120) / 0.75) ** 2);
+        return (read(lag) + 0.5 * read(lag * 2) + 0.25 * read(lag / 2) + 0.3 * read(lag / 4)) * Math.exp(-0.5 * (Math.log2(tempo / 120) / 0.75) ** 2);
       }),
     );
     clearness.push(Float32Array.from(paces, (tempo) => read((60 / tempo) * frames)));
@@ -266,7 +298,7 @@ export function findRhythm(input: Float32Array, inputRate: number): Rhythm {
   // Silence in front, so that a sound on the very first sample counts as a beginning too.
   const padded = new Float32Array(samples.length + 2 * frame);
   padded.set(samples, frame);
-  const rises = strengthOf(padded, rate);
+  const { rises, loud } = strengthOf(padded, rate);
   const strength = level(rises, rate);
   const length = samples.length / rate;
   const timeOf = (at: number): number => {
@@ -281,9 +313,13 @@ export function findRhythm(input: Float32Array, inputRate: number): Rhythm {
     .filter((time) => time < length);
   if (length < 2.5) return { tempo: null, beats: [], onsets };
   const none: Rhythm = { tempo: null, beats: [], onsets };
-  const { periods, clear } = pacesOf(strength, frames);
+  const weight = weightOf(loud, frames);
+  // For the pace the quiet notes matter as well, for the beats themselves the loud ones are what people hear.
+  const { periods, clear } = pacesOf(heard(strength, weight, 0.7), frames);
   if (clear < 0.15) return none;
-  const row = follow(strength, periods, frames);
+  const row = follow(heard(strength, weight, 0.5), periods, frames)
+    // Back to the frame in which the sound begins.
+    .map((at) => [at - 1, at + 1].reduce((top, near) => ((strength[near] ?? 0) > strength[top] ? near : top), at));
   // A hum and a soft chord come and go evenly as well, but nothing begins there: neither much of it, nor clearly more than in between.
   const mean = (list: Float32Array): number => row.reduce((sum, at) => sum + Math.max(list[at - 1] ?? 0, list[at], list[at + 1] ?? 0), 0) / row.length;
   if (mean(rises) < 0.2 && mean(strength) < 3.2) return none;

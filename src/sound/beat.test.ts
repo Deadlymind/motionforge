@@ -8,7 +8,7 @@ const rate = 22_050;
 /** Moments at a steady pace. */
 const steady = (tempo: number, first: number, end: number): number[] => Array.from({ length: Math.ceil(((end - first) * tempo) / 60) }, (_, index) => first + (index * 60) / tempo);
 /** Short bursts at these moments, over quiet noise. */
-function bursts(moments: readonly number[], seconds: number): Float32Array {
+function bursts(moments: readonly number[], seconds: number, loud: (index: number) => number = () => 1): Float32Array {
   const samples = new Float32Array(rate * seconds);
   let seed = 7;
   const noise = (): number => {
@@ -16,9 +16,9 @@ function bursts(moments: readonly number[], seconds: number): Float32Array {
     return seed / 1_073_741_823.5 - 1;
   };
   for (let index = 0; index < samples.length; index += 1) samples[index] = noise() * 0.01;
-  for (const at of moments) {
+  for (const [note, at] of moments.entries()) {
     const from = Math.round(at * rate);
-    for (let index = 0; index < rate * 0.04 && from + index < samples.length; index += 1) samples[from + index] += noise() * 0.8 * Math.exp(-index / (rate * 0.008));
+    for (let index = 0; index < rate * 0.04 && from + index < samples.length; index += 1) samples[from + index] += noise() * 0.8 * loud(note) * Math.exp(-index / (rate * 0.008));
   }
   return samples;
 }
@@ -42,6 +42,18 @@ describe("finding the beats", () => {
       // A cut that misses the beat by more than a frame can be seen.
       expect(furthest(beats, tempo, 0.31)).toBeLessThan(0.033);
       expect(beats.length).toBeGreaterThan((14 * tempo) / 60 - 4);
+    });
+
+  // Nothing but its loudness tells the beat from the notes in between.
+  for (const tempo of [92, 126, 150, 158, 174])
+    it(`hears ${tempo} beats a minute in an even row of sixteenths`, () => {
+      const { beats } = findRhythm(
+        bursts(steady(4 * tempo, 0.2, 20), 20, (note) => (note % 4 ? 0.5 : 1)),
+        rate,
+      );
+      const inside = beats.filter((beat) => beat < 19.5);
+      expect(inside.length).toBeGreaterThan(20);
+      expect(furthest(inside, tempo, 0.2)).toBeLessThan(0.033);
     });
 
   // What someone hears as the beat must not run away when a song gets faster or slower.
