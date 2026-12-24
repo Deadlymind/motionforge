@@ -84,7 +84,7 @@ export function useVisible<T extends Element>(): [React.RefObject<T | null>, boo
   useEffect(() => {
     const element = place.current;
     if (!element) return;
-    const watch = new IntersectionObserver(([entry]) => setVisible(entry.intersectionRatio >= 0.24), { threshold: [0, 0.25] });
+    const watch = new IntersectionObserver((entries) => setVisible(entries[entries.length - 1].intersectionRatio >= 0.24), { threshold: [0, 0.25] });
     watch.observe(element);
     return () => watch.disconnect();
   }, []);

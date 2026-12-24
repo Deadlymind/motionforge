@@ -105,8 +105,8 @@ export function Screen({ player, film, supplies, label, className, shapeAt, time
     });
     size.observe(canvas);
     const sight = new IntersectionObserver(
-      ([entry]) => {
-        visible = entry.isIntersecting;
+      (entries) => {
+        visible = entries[entries.length - 1].isIntersecting;
         tick();
       },
       { rootMargin: "120px" },

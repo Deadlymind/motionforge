@@ -235,6 +235,19 @@ html:not([lang="en"]) .first {
   font-size: 32px;
   font-weight: 850;
   line-height: 1;
+  white-space: nowrap;
+}
+/* The upright shape is so narrow here that its name only fits below the numbers. */
+@media (min-width: 601px) and (max-width: 860px) {
+  .shapes-caption {
+    flex-direction: column;
+    gap: 4px;
+    padding-inline: 9px 3px;
+    font-size: 14.5px;
+  }
+  .shapes-caption strong {
+    font-size: 26px;
+  }
 }
 
 /* The beat has the colour that sound has everywhere else. */
